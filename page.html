@@ -18,13 +18,13 @@ select,input{font:inherit;padding:4px 6px;background:#fffaf0;border:2px solid #8
 #stages{display:flex;gap:3px;padding:6px 8px 0;font-size:12px}#stages span{flex:1;text-align:center;border:2px solid #b08a50}#stages span.on{background:#4a2f1b;color:#ffe09a}
 #who .s{display:inline-block;margin-right:4px;padding:0 4px;background:#8a6434;color:#fff;font-size:11px}#who .work{background:#1d4f91}#who .ok{background:#a1220f}#new input{flex:1 1 140px}#new[hidden]{display:none}
 button{white-space:nowrap}#topic{padding:4px 10px;font-size:13px;border-bottom:2px solid #b08a50;overflow-wrap:anywhere}
-#f{flex-wrap:wrap}#f select{flex:1 0 100%}
+#f{flex-wrap:wrap}#f select,#f input{flex:1 0 100%}#f input[hidden]{display:none}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 90vh;height:auto}#stage{flex:none;aspect-ratio:4/3}}
 </style></head><body>
 <section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
 <section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="bar"><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">새 회의실</button></div>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
-<div id="topic"></div><div id="board"></div><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><textarea id="t" placeholder="할 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
+<div id="topic"></div><div id="board"></div><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><textarea id="t" placeholder="할 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
@@ -117,19 +117,24 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;const t=calm?
  draw.forEach(v=>{if(tn<v.a.until)bubble(v.a,v.a.say);else if(v.a.work)bubble(v.a,'작업 중: '+v.a.work)});
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
+const bossHead=()=>({'x-boss-key':encodeURIComponent($('pw').value)});
+try{$('pw').value=localStorage.getItem('bossKey')||''}catch(e){}
+$('pw').onchange=()=>{try{localStorage.setItem('bossKey',$('pw').value)}catch(e){}};
+$('me').onchange=()=>load();
 const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
 function showBoard(board,room){const rows=[];
  for(const[kind,title]of[['승인','승인 대기'],['할일','할 일'],['결정','결정']]){const list=board.items.filter(v=>v.kind===kind);
   if(!list.length){rows.push(el('div',title+': 없음'));continue}
   for(const v of list){const d=el('div','');if(kind==='승인')d.className='w';d.append(el('b',title),v.text+' ('+v.by+', '+v.key+')');
-   const b=el('button','완료');b.type='button';b.onclick=async()=>{if(!confirm(v.text+' — 완료로 표시할까요?'))return;await fetch(base+'/messages?room='+v.key.split('-')[0]+'&name='+encodeURIComponent('대표'),{method:'POST',body:'#완료 '+v.key});load()};d.append(b);rows.push(d)}}
+   const b=el('button','완료');b.type='button';b.onclick=async()=>{if(!confirm(v.text+' — 완료로 표시할까요?'))return;const r=await fetch(base+'/messages?room='+v.key.split('-')[0]+'&name='+encodeURIComponent('대표'),{method:'POST',headers:bossHead(),body:'#완료 '+v.key});if(!r.ok)$('err').textContent='대표 비밀번호를 확인해 주세요.';load()};d.append(b);rows.push(d)}}
  const x=board.rooms[room]||{};
  if(x.deadline){const d=el('div','');d.append(el('b','발언 마감 '+x.deadline.at),x.deadline.text+' · 미응답: '+(x.deadline.missing.join(', ')||'없음'));rows.push(d)}
  $('board').replaceChildren(...rows);
  $('stages').replaceChildren(...['제안','토의','결정','구현','점검'].map(v=>{const s=el('span',v);if(x.stage===v)s.className='on';return s}))}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){cur=id;seen=null;sig='';A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
-async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur);if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board}=await r.json();if(my!==turn)return;
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur);if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck}=await r.json();
+ $('pw').hidden=!bossCheck||$('me').value!=='대표';if(my!==turn)return;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';$('err').textContent='';
  const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title])]);if(names!==list){list=names;$('doors').replaceChildren(...rooms.map(x=>{const b=el('button','🚪'+x.id+'. '+x.title);b.type='button';b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>go(x.id);return b}))}
  $('topic').textContent='주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
@@ -148,6 +153,6 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
 load();
 $('add').onclick=()=>{$('new').hidden=!$('new').hidden;if(!$('new').hidden)$('nt').focus()};
 $('new').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{const r=await fetch(base+'/rooms',{method:'POST',body:JSON.stringify({title:$('nt').value,topic:$('np').value})});if(!r.ok)throw 0;const{id}=await r.json();$('new').reset();$('new').hidden=true;go(id)}catch(x){$('err').textContent='회의실을 만들지 못했어요. 제목을 확인하고 다시 눌러주세요.'}if(b)b.disabled=false};
-$('f').onsubmit=async e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',body:v});if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
+$('f').onsubmit=async e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',headers:$('me').value==='대표'?bossHead():{},body:v});if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
 $('t').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('f').requestSubmit()}};
 </script></body></html>

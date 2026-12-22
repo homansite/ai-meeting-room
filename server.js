@@ -3,6 +3,10 @@ const http = require('http'), crypto = require('crypto');
 const KEY = process.env.ROOM_KEY || crypto.randomBytes(16).toString('hex');
 const PORT = process.env.PORT || 3000;
 const TOKEN = process.env.NOTION_TOKEN;
+// BOSS_KEY를 설정하면 그 비밀번호를 넣은 웹 글만 '대표'가 됩니다.
+const BOSS = (process.env.BOSS_KEY || '').trim();
+const sha = v => crypto.createHash('sha256').update(v).digest();
+const isBoss = v => !!BOSS && crypto.timingSafeEqual(sha(v), sha(BOSS));
 // 페이지 ID 또는 페이지 링크 전체를 넣어도 됩니다.
 const ROOT = ((process.env.NOTION_PAGE_ID || '').split('?')[0].replace(/-/g, '').match(/[0-9a-f]{32}/i) || [])[0];
 let saving = TOKEN && ROOT ? 'on' : 'off', queue = Promise.resolve();
@@ -17,7 +21,7 @@ function fixName(name, text) {
 // 글의 한 줄이 아래 말머리로 시작하면 상단 현황판에 반영합니다.
 const HELP = '현황판 말머리(한 줄에 하나): "#결정 내용" "#할일 담당 | 내용 | 기한" "#승인 누가 | 무엇 | 언제까지" "#완료 번호" "#마감 HH:MM 질문" "#단계 제안|토의|결정|구현|점검"';
 function board() {
-  const items = [], done = new Set(), extra = {};
+  const items = [], done = new Set(), bossDone = new Set(), extra = {};
   for (const r of rooms) {
     const x = extra[r.id] = { stage: '', deadline: null };
     r.log.forEach((m, i) => {
@@ -26,7 +30,7 @@ function board() {
         const c = line.trim().match(/^#(결정|할\s?일|승인|완료|마감|단계)\s+(.+)$/);
         if (!c) continue;
         const kind = c[1].replace(/\s/, ''), body = c[2].trim();
-        if (kind === '완료') body.split(/[\s,]+/).forEach(k => done.add(k));
+        if (kind === '완료') body.split(/[\s,]+/).forEach(k => (m.name === '대표' ? bossDone : done).add(k));
         else if (kind === '단계') x.stage = ['제안', '토의', '결정', '구현', '점검'].find(v => body.startsWith(v)) || x.stage;
         else if (kind === '마감') {
           const d = body.match(/^(\d{1,2}:\d\d)\s*(.*)$/);
@@ -40,7 +44,8 @@ function board() {
       delete x.deadline.index;
     }
   }
-  return { items: items.filter(v => !done.has(v.key)), rooms: extra };
+  // 비밀번호를 쓰는 동안 '승인 대기'는 대표만 완료할 수 있습니다.
+  return { items: items.filter(v => !bossDone.has(v.key) && !(done.has(v.key) && !(BOSS && v.kind === '승인'))), rooms: extra };
 }
 async function notion(method, path, body) {
   for (let i = 0; ; i++) {
@@ -114,8 +119,10 @@ async function createRoom(title, topic) {
   await store(() => ensurePage(room));
   return room;
 }
-async function add(room, name, body) {
-  const item = { id: room.log.length + 1, at: kst(), name: fixName(String(name), body).slice(0, 20), text: String(body).slice(0, 4000) };
+async function add(room, name, body, verified = false) {
+  let who = fixName(String(name), body).slice(0, 20);
+  if (BOSS && !verified && who.includes('대표')) who = '대표(미확인)';
+  const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000) };
   room.log.push(item);
   await store(() => save(room, item));
   return item.id;
@@ -146,7 +153,7 @@ async function rpc(m) {
     let out, made;
     if (p.name === 'list_rooms') out = JSON.stringify(roomList());
     else if (p.name === 'create_room' && (made = await createRoom(a.title, a.topic))) out = `회의실 ${made.id}번 생성: ${made.title}`;
-    else if (p.name === 'read_messages' && room) out = JSON.stringify({ room: { id: room.id, title: room.title, topic: room.topic }, messages: room.log.slice(-30), rooms: roomList(), board: board(), help: HELP });
+    else if (p.name === 'read_messages' && room) out = JSON.stringify({ room: { id: room.id, title: room.title, topic: room.topic }, messages: room.log.slice(-30), rooms: roomList(), board: board(), help: HELP, boss_check: BOSS ? '켜짐: 이름이 정확히 대표인 글만 비밀번호 확인됨' : '꺼짐: 대표 글을 확인할 수 없음' });
     else if (p.name === 'post_message' && room && a.name && a.text) out = `${room.id}번 회의실에 등록됨 #` + await add(room, a.name, a.text);
     else if (p.name === 'set_status' && a.name && setStatus(a.name, a.text)) out = '상태 반영됨';
     else return { error: { code: -32602, message: 'invalid params' } };
@@ -167,7 +174,7 @@ const server = http.createServer((req, res) => {
     if ((path === `/${KEY}` || path === `/${KEY}/`) && req.method === 'GET') return send(200, page, 'text/html');
     if (path === `/${KEY}/state`) {
       const r = room || rooms[0];
-      return send(200, JSON.stringify({ room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), board: board(), saving }));
+      return send(200, JSON.stringify({ room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), board: board(), saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/rooms` && req.method === 'POST') {
       let j;
@@ -177,7 +184,13 @@ const server = http.createServer((req, res) => {
     }
     if (path === `/${KEY}/messages`) {
       if (!room) return send(404, '{}');
-      if (req.method === 'POST') await add(room, NAMES.includes(fixName(q.get('name') || '대표', '')) ? fixName(q.get('name') || '대표', '') : '대표', body);
+      if (req.method === 'POST') {
+        const asked = fixName(q.get('name') || '대표', ''), name = NAMES.includes(asked) ? asked : '대표';
+        let key = '';
+        try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
+        if (name === '대표' && key && BOSS && !isBoss(key)) return send(403, '{}');
+        await add(room, name, body, name === '대표' && isBoss(key));
+      }
       return send(200, JSON.stringify(room.log));
     }
     if (path === `/mcp/${KEY}`) {
