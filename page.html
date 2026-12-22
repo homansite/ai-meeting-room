@@ -12,10 +12,16 @@ canvas{max-width:100%;max-height:100%;image-rendering:pixelated}
 form{display:flex;gap:6px;padding:6px;border-top:3px solid #8a6434}textarea{flex:1;height:58px;resize:none;font:inherit;padding:6px;background:#fffaf0;border:2px solid #8a6434}
 button{font:inherit;background:#7a3b22;color:#ffe09a;border:3px solid #d9a94e;padding:0 18px;cursor:pointer}
 #err{color:#a1220f;padding:0 8px}
+select,input{font:inherit;padding:4px 6px;background:#fffaf0;border:2px solid #8a6434;min-width:0}
+#bar,#new{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px 0}#bar select{flex:1}#new input{flex:1 1 140px}#new[hidden]{display:none}
+button{white-space:nowrap}#topic{padding:4px 10px;font-size:13px;border-bottom:2px solid #b08a50;overflow-wrap:anywhere}
+#f{flex-wrap:wrap}#f select{flex:1 0 100%}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 70vh;height:auto}#stage{flex:none;aspect-ratio:4/3}}
 </style></head><body>
 <section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
-<section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="log"></div><div id="err"></div><form id="f"><textarea id="t" placeholder="대표의 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
+<section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="bar"><select id="room" aria-label="회의실 선택"></select><button type="button" id="add">새 회의실</button></div>
+<form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
+<div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><select id="me" aria-label="작성자"><option>대표</option><option>뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><textarea id="t" placeholder="할 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
@@ -72,17 +78,24 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;const t=calm?
  draw.forEach(v=>{if(tn<v.a.until)bubble(v.a,v.a.say);else if(v.a.work)bubble(v.a,'작업 중: '+v.a.work)});
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-let seen=null,sig='';
-async function load(){try{const r=await fetch(base+'/state');if(!r.ok)throw 0;const{messages:m,status,saving}=await r.json();$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';$('err').textContent='';
+let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
+function go(id){cur=id;seen=null;sig='';history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur);if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving}=await r.json();if(my!==turn)return;
+ cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';$('err').textContent='';
+ const names=JSON.stringify(rooms.map(x=>[x.id,x.title]));if(names!==list){list=names;$('room').replaceChildren(...rooms.map(x=>new Option(x.id+'. '+x.title,x.id)))}$('room').value=cur;
+ $('topic').textContent='주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
  A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();a.el.textContent=a.n+': '+(a.work?'작업 중 · '+a.work:last?'마지막 글 #'+last.id:'아직 글 없음')});
  const max=m.length?m[m.length-1].id:0;
  if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=x.text.replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});
  seen=max;const k=m.length+':'+max;
  if(k!==sig){sig=k;const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60||!box.children.length;
   box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=(a?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';p.append(b,x.text.replace(/^\[호맨피클\]\s*/,''));return p}));if(end)box.scrollTop=box.scrollHeight}
-}catch(e){$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
- setTimeout(load,3000)}
+}catch(e){if(my!==turn)return;$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
+ timer=setTimeout(load,3000)}
 load();
-$('f').onsubmit=async e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages',{method:'POST',body:v});if(!r.ok)throw 0;$('t').value=''}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
+$('room').onchange=()=>go(Number($('room').value));
+$('add').onclick=()=>{$('new').hidden=!$('new').hidden;if(!$('new').hidden)$('nt').focus()};
+$('new').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{const r=await fetch(base+'/rooms',{method:'POST',body:JSON.stringify({title:$('nt').value,topic:$('np').value})});if(!r.ok)throw 0;const{id}=await r.json();$('new').reset();$('new').hidden=true;go(id)}catch(x){$('err').textContent='회의실을 만들지 못했어요. 제목을 확인하고 다시 눌러주세요.'}if(b)b.disabled=false};
+$('f').onsubmit=async e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',body:v});if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
 $('t').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('f').requestSubmit()}};
 </script></body></html>
