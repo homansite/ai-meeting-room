@@ -1,0 +1,88 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI 회의실</title>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1c1410;color:#3a2410;font:15px/1.5 'Gowun Dodum',sans-serif;height:100vh;height:100dvh;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);gap:8px;padding:8px}
+.win{display:flex;flex-direction:column;min-height:0;min-width:0;background:#ecd9ac;border:4px solid #6e4a26;box-shadow:inset 0 0 0 2px #d9a94e,0 0 0 2px #000}
+h1{margin:0;padding:6px 12px;font-size:16px;background:#4a2f1b;color:#ffe09a;border-bottom:3px solid #d9a94e}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#0e0b09;margin:6px}
+canvas{max-width:100%;max-height:100%;image-rendering:pixelated}
+#who{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 6px 6px}#who div{background:#f7ebc8;border:2px solid #8a6434;padding:2px 8px;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#log{flex:1;min-height:0;overflow-y:auto;padding:8px}
+.m{background:#fbf3da;border:2px solid #b08a50;padding:4px 10px;margin-bottom:6px;white-space:pre-wrap;overflow-wrap:anywhere}.m b{display:block;font-size:13px}
+form{display:flex;gap:6px;padding:6px;border-top:3px solid #8a6434}textarea{flex:1;height:58px;resize:none;font:inherit;padding:6px;background:#fffaf0;border:2px solid #8a6434}
+button{font:inherit;background:#7a3b22;color:#ffe09a;border:3px solid #d9a94e;padding:0 18px;cursor:pointer}
+#err{color:#a1220f;padding:0 8px}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 70vh;height:auto}#stage{flex:none;aspect-ratio:4/3}}
+</style></head><body>
+<section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
+<section class="win"><h1>회의실 채팅</h1><div id="log"></div><div id="err"></div><form id="f"><textarea id="t" placeholder="대표의 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
+<script>
+const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
+const A=[
+ {id:'boss',n:'대표',hair:'#5b3216',top:'#b8392f',desk:[88,80],rest:[132,140],color:'#a1220f'},
+ {id:'claude',n:'Claude',hair:'#2a2633',top:'#2f66ad',desk:[232,80],rest:[180,136],color:'#1d4f91'},
+ {id:'muse',n:'뮤즈',hair:'#c9557f',top:'#7d4db0',desk:[72,166],rest:[140,184],color:'#6d2f9c'},
+ {id:'pickle',n:'호맨피클',hair:'#3d7a34',top:'#d99a22',desk:[248,166],rest:[192,182],color:'#2f6b28'}];
+A.forEach((a,i)=>{Object.assign(a,{x:a.rest[0],y:a.rest[1],say:'',until:0,work:'',seed:i*1.7});const d=document.createElement('div');a.el=d;$('who').append(d)});
+const who=m=>{const s=m.name+' '+(m.text.match(/^\[[^\]]*\]/)||[''])[0];return A[/피클|pickle/i.test(s)?3:/뮤즈|muse/i.test(s)?2:/claude|클로드/i.test(s)?1:/대표/.test(s)?0:-1]};
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
+function poly(p,c){g.fillStyle=c;g.beginPath();p.forEach((q,i)=>g[i?'lineTo':'moveTo'](q[0],q[1]));g.fill()}
+function room(t){
+ R(0,0,320,240,'#171008');
+ R(0,56,320,184,'#8a6540');
+ for(let y=56;y<240;y+=12)for(let x=-24,i=0;x<344;x+=24,i++){const o=((y-56)/12)%2*12;poly([[x+o,y],[x+o+12,y+6],[x+o,y+12],[x+o-12,y+6]],(i+y/4)%3<1?'#8d6a43':'#9a754b');poly([[x+o+12,y+6],[x+o+24,y+12],[x+o+12,y+18],[x+o,y+12]],'#86633e')}
+ R(0,0,320,58,'#6f6a63');for(let y=0;y<54;y+=9)for(let x=(y/9%2)*-10;x<320;x+=20){R(x+1,y+1,18,7,'#8b857b');R(x+1,y+1,18,1,'#a39c90')}
+ R(0,54,320,5,'#3b2616');
+ for(const x of[34,262]){R(x,12,26,30,'#3b2616');R(x+3,15,20,24,'#8fd0e8');R(x+12,15,2,24,'#3b2616');R(x+3,26,20,2,'#3b2616')}
+ for(const x of[92,224]){R(x,22,4,12,'#3b2616');const f=Math.floor(t*8+x)%3;R(x-1,15+f,6,8-f,'#ff9a2e');R(x+1,18,2,5,'#ffe27a')}
+ R(130,6,60,36,'#3b2616');R(133,9,54,30,'#2f5a45');for(let i=0;i<4;i++)R(138,14+i*6,18+(i*13)%27,2,'#dfeadf');
+ poly([[160,116],[216,146],[160,176],[104,146]],'#7d2b25');poly([[160,124],[201,146],[160,168],[119,146]],'#a8453a');
+ for(const[x,y]of[[14,70],[304,70],[14,218],[304,218]]){R(x-6,y,12,10,'#8a4a26');R(x-9,y-10,18,11,'#2f6b35');R(x-5,y-16,10,8,'#43894a')}
+}
+function desk(a,t,on){const[x,y]=a.desk;
+ R(x-22,y+6,44,4,'#0004');R(x-20,y-4,40,8,'#a9763f');R(x-20,y+4,40,5,'#6e4522');R(x-18,y+9,4,7,'#4d2f17');R(x+14,y+9,4,7,'#4d2f17');
+ R(x-9,y-14,18,12,'#22222a');R(x-7,y-12,14,8,on?(Math.floor(t*4)%2?'#8ff0c0':'#66d0ff'):'#3a4650');R(x-2,y-2,4,2,'#22222a');
+ if(on)for(let i=0;i<3;i++)R(x-5,y-11+i*3,4+(Math.floor(t*6)+i*3)%7,1,'#14323a')}
+function person(a,t,moving,typing){
+ const x=Math.round(a.x),bob=moving?Math.floor(t*8)%2:Math.floor(t*1.6+a.seed)%2,y=Math.round(a.y)-bob,s=moving&&Math.floor(t*8)%2?2:0,o='#21130a';
+ R(x-8,a.y+1,16,3,'#0005');
+ R(x-5,y-6,4,7-s,o);R(x+1,y-6,4,5+s,o);R(x-4,y-6,2,5-s,'#39466b');R(x+2,y-6,2,3+s,'#39466b');
+ R(x-7,y-16,14,11,o);R(x-6,y-15,12,9,a.top);R(x-6,y-8,12,2,'#d9a94e');
+ const h=typing&&Math.floor(t*10)%2?2:0;R(x-9,y-15+h,3,8,o);R(x+6,y-13-h,3,8,o);R(x-8,y-14+h,1,6,'#f2c49a');R(x+7,y-12-h,1,6,'#f2c49a');
+ R(x-9,y-32,18,17,o);R(x-8,y-31,16,15,'#f2c49a');R(x-8,y-31,16,6,a.hair);R(x-8,y-25,3,6,a.hair);R(x+5,y-25,3,6,a.hair);R(x-5,y-33,10,3,a.hair);
+ const blink=(t+a.seed)%4<.15;R(x-4,y-23,2,blink?1:3,o);R(x+2,y-23,2,blink?1:3,o);R(x-1,y-18,3,1,'#a5523f');
+ if(a.id==='boss'){R(x-6,y-37,12,4,'#f2c94c');R(x-6,y-40,2,3,'#f2c94c');R(x-1,y-41,2,4,'#f2c94c');R(x+4,y-40,2,3,'#f2c94c')}
+}
+function label(a){g.font="bold 17px 'Gowun Dodum',sans-serif";g.textAlign='center';const x=a.x*3,y=a.y*3+27,w=g.measureText(a.n).width+14;R2(x-w/2,y-16,w,23,'#0009');g.fillStyle='#ffe9b0';g.fillText(a.n,x,y+1)}
+const R2=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+function bubble(a,text){g.font="18px 'Gowun Dodum',sans-serif";const ch=Array.from(text.replace(/\s+/g,' ')),lines=[];let l='';
+ for(const c of ch){if(g.measureText(l+c).width>220){lines.push(l);l=c;if(lines.length===2)break}else l+=c}
+ if(lines.length<2)lines.push(l);else lines[1]=lines[1].slice(0,-1)+'…';
+ const w=Math.max(...lines.map(v=>g.measureText(v).width))+20,h=lines.length*23+12,x=Math.min(954-w,Math.max(6,a.x*3-w/2)),y=Math.max(4,a.y*3-130-h);
+ R2(x-3,y-3,w+6,h+6,'#3b2616');R2(x,y,w,h,'#fff8e4');g.fillStyle='#2a1a0a';g.textAlign='left';lines.forEach((v,i)=>g.fillText(v,x+10,y+24+i*23))}
+let last=performance.now();
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;const t=calm?0:now/1000,tn=Date.now();
+ g.setTransform(3,0,0,3,0,0);g.imageSmoothingEnabled=false;room(t);
+ const draw=A.map(a=>{const busy=!!a.work||tn<a.until,goal=busy?[a.desk[0],a.desk[1]+30]:[a.rest[0]+Math.round(Math.sin(t/3+a.seed*3)*10),a.rest[1]],dx=goal[0]-a.x,dy=goal[1]-a.y,d=Math.hypot(dx,dy),step=Math.min(d,48*dt);
+  if(d>.5){a.x+=dx/d*step;a.y+=dy/d*step}return{a,busy,moving:d>1.5}});
+ const items=[];draw.forEach(v=>{items.push([v.a.desk[1]+8,()=>desk(v.a,t,v.busy&&!v.moving)]);items.push([v.a.y,()=>person(v.a,t,v.moving,v.busy&&!v.moving)])});
+ items.sort((p,q)=>p[0]-q[0]).forEach(i=>i[1]());
+ g.setTransform(1,0,0,1,0,0);draw.forEach(v=>label(v.a));
+ draw.forEach(v=>{if(tn<v.a.until)bubble(v.a,v.a.say);else if(v.a.work)bubble(v.a,'작업 중: '+v.a.work)});
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+let seen=null,sig='';
+async function load(){try{const r=await fetch(base+'/state');if(!r.ok)throw 0;const{messages:m,status}=await r.json();$('err').textContent='';
+ A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();a.el.textContent=a.n+': '+(a.work?'작업 중 · '+a.work:last?'마지막 글 #'+last.id:'아직 글 없음')});
+ const max=m.length?m[m.length-1].id:0;
+ if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=x.text.replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});
+ seen=max;const k=m.length+':'+max;
+ if(k!==sig){sig=k;const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60||!box.children.length;
+  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=a?a.n:x.name;b.style.color=a?a.color:'#3a2410';p.append(b,x.text.replace(/^\[호맨피클\]\s*/,''));return p}));if(end)box.scrollTop=box.scrollHeight}
+}catch(e){$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
+ setTimeout(load,3000)}
+load();
+$('f').onsubmit=async e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages',{method:'POST',body:v});if(!r.ok)throw 0;$('t').value=''}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
+$('t').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('f').requestSubmit()}};
+</script></body></html>
