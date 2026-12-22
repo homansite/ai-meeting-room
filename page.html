@@ -15,12 +15,12 @@ button{font:inherit;background:#7a3b22;color:#ffe09a;border:3px solid #d9a94e;pa
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 70vh;height:auto}#stage{flex:none;aspect-ratio:4/3}}
 </style></head><body>
 <section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
-<section class="win"><h1>회의실 채팅</h1><div id="log"></div><div id="err"></div><form id="f"><textarea id="t" placeholder="대표의 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
+<section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="log"></div><div id="err"></div><form id="f"><textarea id="t" placeholder="대표의 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
  {id:'boss',n:'대표',hair:'#5b3216',top:'#b8392f',desk:[88,80],rest:[132,140],color:'#a1220f'},
- {id:'claude',n:'Claude',hair:'#2a2633',top:'#2f66ad',desk:[232,80],rest:[180,136],color:'#1d4f91'},
+ {id:'claude',n:'호맨클로드',hair:'#2a2633',top:'#2f66ad',desk:[232,80],rest:[180,136],color:'#1d4f91'},
  {id:'muse',n:'뮤즈',hair:'#c9557f',top:'#7d4db0',desk:[72,166],rest:[140,184],color:'#6d2f9c'},
  {id:'pickle',n:'호맨피클',hair:'#3d7a34',top:'#d99a22',desk:[248,166],rest:[192,182],color:'#2f6b28'}];
 A.forEach((a,i)=>{Object.assign(a,{x:a.rest[0],y:a.rest[1],say:'',until:0,work:'',seed:i*1.7});const d=document.createElement('div');a.el=d;$('who').append(d)});
@@ -73,13 +73,13 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;const t=calm?
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 let seen=null,sig='';
-async function load(){try{const r=await fetch(base+'/state');if(!r.ok)throw 0;const{messages:m,status}=await r.json();$('err').textContent='';
+async function load(){try{const r=await fetch(base+'/state');if(!r.ok)throw 0;const{messages:m,status,saving}=await r.json();$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';$('err').textContent='';
  A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();a.el.textContent=a.n+': '+(a.work?'작업 중 · '+a.work:last?'마지막 글 #'+last.id:'아직 글 없음')});
  const max=m.length?m[m.length-1].id:0;
  if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=x.text.replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});
  seen=max;const k=m.length+':'+max;
  if(k!==sig){sig=k;const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60||!box.children.length;
-  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=a?a.n:x.name;b.style.color=a?a.color:'#3a2410';p.append(b,x.text.replace(/^\[호맨피클\]\s*/,''));return p}));if(end)box.scrollTop=box.scrollHeight}
+  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=(a?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';p.append(b,x.text.replace(/^\[호맨피클\]\s*/,''));return p}));if(end)box.scrollTop=box.scrollHeight}
 }catch(e){$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
  setTimeout(load,3000)}
 load();
