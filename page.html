@@ -18,13 +18,13 @@ select,input{font:inherit;padding:4px 6px;background:#fffaf0;border:2px solid #8
 #stages{display:flex;gap:3px;padding:6px 8px 0;font-size:12px}#stages span{flex:1;text-align:center;border:2px solid #b08a50}#stages span.on{background:#4a2f1b;color:#ffe09a}
 #who .s{display:inline-block;margin-right:4px;padding:0 4px;background:#8a6434;color:#fff;font-size:11px}#who .work{background:#1d4f91}#who .ok{background:#a1220f}#new input{flex:1 1 140px}#new[hidden]{display:none}
 button{white-space:nowrap}#topic{padding:4px 10px;font-size:13px;border-bottom:2px solid #b08a50;overflow-wrap:anywhere}
-#f{flex-wrap:wrap}#f select,#f input{flex:1 0 100%}#f input[hidden]{display:none}
+#f{flex-wrap:wrap}#mic{padding:0 12px}#mic[aria-pressed=true]{background:#a1220f}#f select,#f input{flex:1 0 100%}#f input[hidden]{display:none}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 90vh;height:auto}#stage{flex:none;aspect-ratio:4/3}}
 </style></head><body>
 <section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
 <section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="bar"><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">새 회의실</button></div>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
-<div id="topic"></div><div id="board"></div><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><textarea id="t" placeholder="할 말 (Ctrl+Enter로 보내기)"></textarea><button>보내기</button></form></section>
+<div id="topic"></div><div id="board"></div><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></section>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
@@ -135,7 +135,7 @@ let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=
 function go(id){cur=id;seen=null;sig='';A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
 async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur);if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck}=await r.json();
  $('pw').hidden=!bossCheck||$('me').value!=='대표';if(my!==turn)return;
- cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';$('err').textContent='';
+ cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
  const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title])]);if(names!==list){list=names;$('doors').replaceChildren(...rooms.map(x=>{const b=el('button','🚪'+x.id+'. '+x.title);b.type='button';b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>go(x.id);return b}))}
  $('topic').textContent='주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
  showBoard(board,room);
@@ -153,6 +153,16 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
 load();
 $('add').onclick=()=>{$('new').hidden=!$('new').hidden;if(!$('new').hidden)$('nt').focus()};
 $('new').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{const r=await fetch(base+'/rooms',{method:'POST',body:JSON.stringify({title:$('nt').value,topic:$('np').value})});if(!r.ok)throw 0;const{id}=await r.json();$('new').reset();$('new').hidden=true;go(id)}catch(x){$('err').textContent='회의실을 만들지 못했어요. 제목을 확인하고 다시 눌러주세요.'}if(b)b.disabled=false};
-$('f').onsubmit=async e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',headers:$('me').value==='대표'?bossHead():{},body:v});if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
-$('t').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('f').requestSubmit()}};
+$('f').onsubmit=async e=>{e.preventDefault();stopMic();const v=$('t').value.trim();if(!v)return;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',headers:$('me').value==='대표'?bossHead():{},body:v});if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}};
+$('t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)$('f').requestSubmit()}};
+// 음성 입력: 받아쓴 글은 입력창에만 넣고, 보내기는 사용자가 직접 한다
+let hold=0;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+function micOff(){rec=null;$('mic').setAttribute('aria-pressed','false');$('mic').textContent='🎤'}
+function stopMic(){if(!rec)return;const r=rec;r.onresult=r.onerror=r.onend=null;micOff();r.abort()}
+if(SR){$('mic').hidden=false;$('mic').onclick=()=>{if(rec){rec.stop();return}
+ const r=new SR(),head=$('t').value.trim();r.lang='ko-KR';r.interimResults=true;r.continuous=true;
+ r.onresult=e=>{const said=Array.from(e.results,x=>x[0].transcript).join('').trim();$('t').value=[head,said].filter(Boolean).join(' ')};
+ r.onerror=e=>{hold=Date.now()+8000;$('err').textContent=e.error==='not-allowed'||e.error==='service-not-allowed'?'마이크 사용이 막혀 있어요. 브라우저에서 마이크를 허용하거나 키보드의 마이크를 써주세요.':e.error==='no-speech'?'말소리가 들리지 않았어요. 다시 눌러주세요.':'음성 인식이 안 됐어요. 키보드의 마이크를 써주세요.'};
+ r.onend=()=>{micOff();$('t').focus()};
+ try{r.start();rec=r;$('err').textContent='';$('mic').setAttribute('aria-pressed','true');$('mic').textContent='⏹'}catch(x){$('err').textContent='음성 인식을 시작하지 못했어요.'}}}
 </script></body></html>
