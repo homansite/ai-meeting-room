@@ -19,18 +19,19 @@ function fixName(name, text) {
   return /피클|pickle/i.test(s) ? '호맨피클' : /뮤즈|muse/i.test(s) ? '호맨뮤즈' : /claude|클로드/i.test(s) ? '호맨클로드' : s;
 }
 // 글의 한 줄이 아래 말머리로 시작하면 상단 현황판에 반영합니다.
-const HELP = '현황판 말머리(한 줄에 하나): "#결정 내용" "#할일 담당 | 내용 | 기한" "#승인 누가 | 무엇 | 언제까지" "#완료 번호" "#마감 HH:MM 질문" "#단계 제안|토의|결정|구현|점검"';
+const HELP = '현황판 말머리(한 줄에 하나): "#결정 내용" "#할일 담당 | 내용 | 기한" "#승인 누가 | 무엇 | 언제까지" "#진행 번호" "#완료 번호" "#마감 HH:MM 질문" "#단계 제안|토의|결정|구현|점검"';
 function board() {
-  const items = [], done = new Set(), bossDone = new Set(), extra = {};
+  const items = [], done = new Set(), bossDone = new Set(), doing = new Set(), extra = {};
   for (const r of rooms) {
     const x = extra[r.id] = { stage: '', deadline: null };
     r.log.forEach((m, i) => {
       let n = 0;
       for (const line of m.text.split('\n')) {
-        const c = line.trim().match(/^#(결정|할\s?일|승인|완료|마감|단계)\s+(.+)$/);
+        const c = line.trim().match(/^#(결정|할\s?일|승인|진행|완료|마감|단계)\s+(.+)$/);
         if (!c) continue;
         const kind = c[1].replace(/\s/, ''), body = c[2].trim();
         if (kind === '완료') body.split(/[\s,]+/).forEach(k => (m.name === '대표' ? bossDone : done).add(k));
+        else if (kind === '진행') body.split(/[\s,]+/).forEach(k => doing.add(k));
         else if (kind === '단계') x.stage = ['제안', '토의', '결정', '구현', '점검'].find(v => body.startsWith(v)) || x.stage;
         else if (kind === '마감') {
           const d = body.match(/^(\d{1,2}:\d\d)\s*(.*)$/);
@@ -45,7 +46,9 @@ function board() {
     }
   }
   // 비밀번호를 쓰는 동안 '승인 대기'는 대표만 완료할 수 있습니다.
-  return { items: items.filter(v => !bossDone.has(v.key) && !(done.has(v.key) && !(BOSS && v.kind === '승인'))), rooms: extra };
+  const closed = v => bossDone.has(v.key) || (done.has(v.key) && !(BOSS && v.kind === '승인'));
+  items.forEach(v => { if (doing.has(v.key)) v.doing = true; });
+  return { items: items.filter(v => !closed(v)), done: items.filter(closed).slice(-20), rooms: extra };
 }
 async function notion(method, path, body) {
   for (let i = 0; ; i++) {
@@ -79,7 +82,7 @@ async function ensurePage(room) {
 }
 async function save(room, item) {
   const id = await ensurePage(room);
-  await notion('PATCH', `blocks/${id}/children`, { children: [paragraph([part(item.at + ' '), part(item.name, true), ...chunks(': ' + item.text)])] });
+  await notion('PATCH', `blocks/${id}/children`, { children: [paragraph([part(item.at + ' '), { ...part(item.name, true), annotations: { bold: true, underline: !!item.verified } }, ...chunks(': ' + item.text)])] });
 }
 // 저장은 한 줄로 세워 순서를 지킵니다.
 async function store(job) {
@@ -98,7 +101,7 @@ async function restore() {
     const room = { id: +m[1], title: m[2], topic: '', page: p.id, log: [] };
     for (const b of await children(p.id)) {
       const t = text(b), time = t[0]?.plain_text.match(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
-      if (time && t[1]?.annotations.bold) room.log.push({ id: room.log.length + 1, at: time[0], name: t[1].plain_text, text: plain(t.slice(2)).replace(/^: /, '') });
+      if (time && t[1]?.annotations.bold) room.log.push({ id: room.log.length + 1, at: time[0], name: t[1].plain_text, text: plain(t.slice(2)).replace(/^: /, ''), ...(t[1].annotations.underline && { verified: true }) });
       else if (!room.topic && plain(t).startsWith('주제: ')) room.topic = plain(t).slice(4);
     }
     found.push(room);
@@ -122,7 +125,7 @@ async function createRoom(title, topic) {
 async function add(room, name, body, verified = false) {
   let who = fixName(String(name), body).slice(0, 20);
   if (BOSS && !verified && who.includes('대표')) who = '대표(미확인)';
-  const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000) };
+  const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000), ...(verified && { verified: true }) };
   room.log.push(item);
   await store(() => save(room, item));
   return item.id;
