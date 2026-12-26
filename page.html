@@ -18,13 +18,13 @@ select,input{font:inherit;padding:4px 6px;background:#fffaf0;border:2px solid #8
 #stages{display:flex;gap:3px;padding:6px 8px 0;font-size:12px}#stages span{flex:1;text-align:center;border:2px solid #b08a50}#stages span.on{background:#4a2f1b;color:#ffe09a}
 #who .s{display:inline-block;margin-right:4px;padding:0 4px;background:#8a6434;color:#fff;font-size:11px}#who .work{background:#1d4f91}#who .ok{background:#a1220f}#new input{flex:1 1 140px}#new[hidden]{display:none}
 button{white-space:nowrap}#topic{padding:4px 10px;font-size:13px;border-bottom:2px solid #b08a50;overflow-wrap:anywhere}
-#f{flex-wrap:wrap}#autobar{flex:1 0 100%;display:flex;gap:8px;align-items:center;font-size:13px}#f #autobar input,#f #autobar select{flex:none}#f #autobar select{font-size:13px;padding:0 4px}#count{flex:1 0 100%;padding:6px;background:#a1220f}#autobar[hidden],#count[hidden]{display:none}#mic{padding:0 12px}#mic[aria-pressed=true]{background:#a1220f}#f select,#f input{flex:1 0 100%}#f input[hidden]{display:none}
+#f{flex-wrap:wrap}#autobar{flex:1 0 100%;display:flex;gap:8px;align-items:center;font-size:13px}#f #autobar input,#f #autobar select{flex:none}#f #autobar select{font-size:13px;padding:0 4px}#count{flex:1 0 100%;padding:12px 6px;background:#a1220f;font-size:17px;white-space:normal}#meter{display:block;height:8px;margin-top:8px;background:#ffe09a}#autobtn{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;line-height:1.2;padding:0 6px;background:#d8c59a;border:3px solid #8a6434;cursor:pointer}#f #autobtn input{flex:none}#autobtn:has(input:checked){background:#2f6b35;color:#fff;border-color:#ffe09a}#autobar:not(.on),#autobar[hidden],#count[hidden],#autobtn[hidden]{display:none}#mic{padding:0 12px}#mic[aria-pressed=true]{background:#a1220f}#f select,#f input{flex:1 0 100%}#f input[hidden]{display:none}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:auto 90vh;height:auto}#stage{flex:none;aspect-ratio:4/3}}
 </style></head><body>
 <section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
 <section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="bar"><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">새 회의실</button></div>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
-<div id="topic"></div><details id="bw"><summary id="sum">현황판</summary><div id="board"></div></details><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><div id="autobar" hidden><label><input type="checkbox" id="auto"> 자동 전송 (침묵 또는 "전송해")</label><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden></button><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></section>
+<div id="topic"></div><details id="bw"><summary id="sum">현황판</summary><div id="board"></div></details><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></section>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
@@ -174,30 +174,35 @@ let sending=false;
 $('f').onsubmit=async e=>{e.preventDefault();cancelAuto();if(sending)return;stopMic();const v=$('t').value.trim();if(!v)return;sending=true;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',headers:$('me').value==='대표'?bossHead():{},body:v});if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}finally{sending=false}};
 $('t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)$('f').requestSubmit()}};
 // 음성 입력: 기본은 입력창에만 넣는다. '자동 전송'을 켠 경우에만 침묵 뒤 1초 카운트다운 후 보낸다
-let quiet,countdown;
-function cancelAuto(){clearTimeout(quiet);clearTimeout(countdown);$('count').hidden=true}
+let quiet,countdown,tick,lastSaid='',held='';
+function cancelAuto(){clearTimeout(quiet);clearTimeout(countdown);clearInterval(tick);$('count').hidden=true}
 function needPw(){if($('me').value!=='대표'||$('pw').hidden||$('pw').value.trim())return false;hold=Date.now()+8000;$('err').textContent='대표 비밀번호를 넣어야 자동 전송돼요.';return true}
+// 침묵 시간 + 1초 뒤 전송. 0.7초 조용하면 남은 초와 줄어드는 막대를 보여준다
 function armAuto(){cancelAuto();if(!$('auto').checked||!$('t').value.trim())return;
- quiet=setTimeout(()=>{if(needPw())return;
-  $('count').textContent='1초 뒤 전송 · 누르면 취소';$('count').hidden=false;countdown=setTimeout(()=>$('f').requestSubmit(),1000)},$('gap').value*1000)}
+ const end=Date.now()+$('gap').value*1000+1000,show=()=>{$('left').textContent=Math.max(1,Math.ceil((end-Date.now())/1000))+'초 뒤 전송 · 취소하고 이어 말하기'};
+ quiet=setTimeout(()=>{if(needPw())return cancelAuto();show();$('count').hidden=false;$('meter').animate([{width:'100%'},{width:'0%'}],{duration:end-Date.now(),fill:'forwards'});tick=setInterval(show,200)},700);
+ countdown=setTimeout(()=>{if(needPw())return cancelAuto();$('f').requestSubmit()},end-Date.now())}
+function autoView(){$('autobar').classList.toggle('on',$('auto').checked)}
 try{$('auto').checked=localStorage.getItem('autoSend')==='on';$('gap').value=localStorage.getItem('autoGap')||'2'}catch(e){}
-$('auto').onchange=()=>{cancelAuto();try{localStorage.setItem('autoSend',$('auto').checked?'on':'off')}catch(e){}};
+autoView();
+$('auto').onchange=()=>{cancelAuto();autoView();try{localStorage.setItem('autoSend',$('auto').checked?'on':'off')}catch(e){}};
 $('gap').onchange=()=>{cancelAuto();try{localStorage.setItem('autoGap',$('gap').value)}catch(e){}};
-$('count').onclick=()=>{cancelAuto();stopMic();$('t').focus()};
+// 취소해도 입력한 글은 남고 녹음은 이어진다
+$('count').onclick=()=>{cancelAuto();held=lastSaid;if(!rec)$('mic').click()};
 $('t').oninput=cancelAuto;
 let hold=0;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
 function micOff(){rec=null;$('mic').setAttribute('aria-pressed','false');$('mic').textContent='🎤'}
 function stopMic(){if(!rec)return;const r=rec;r.onresult=r.onerror=r.onend=null;micOff();r.abort()}
-if(SR){$('mic').hidden=false;$('autobar').hidden=false;$('mic').onclick=()=>{if(rec){rec.manual=true;cancelAuto();rec.stop();return}cancelAuto();
- const r=new SR(),head=$('t').value.trim();r.lang='ko-KR';r.interimResults=true;r.continuous=true;
+if(SR){$('mic').hidden=false;$('autobar').hidden=false;$('autobtn').hidden=false;$('mic').onclick=()=>{if(rec){rec.manual=true;cancelAuto();rec.stop();return}cancelAuto();
+ lastSaid=held='';const r=new SR(),head=$('t').value.trim();r.lang='ko-KR';r.interimResults=true;r.continuous=true;
  r.onresult=e=>{const said=Array.from(e.results,x=>x[0].transcript).join('').trim();$('t').value=[head,said].filter(Boolean).join(' ');
   // "전송해"를 따로 끊어 말하면 그 말은 빼고 바로 보냄 (자동 전송을 켠 경우만)
   const all=Array.from(e.results),end=all[all.length-1];
   if($('auto').checked&&!r.manual&&end.isFinal&&/^\s*전송\s*해[.!\s]*$/.test(end[0].transcript)){
    $('t').value=[head,all.slice(0,-1).map(x=>x[0].transcript).join('').trim()].filter(Boolean).join(' ');cancelAuto();
    if(!$('t').value)return;
-   if(needPw())return;$('f').requestSubmit();return}
-  if(said&&!r.manual)armAuto()};
+   if(needPw())return;hold=Date.now()+3000;$('err').textContent="'전송해' 명령 인식 · 보냅니다";$('f').requestSubmit();return}
+  lastSaid=said;if(said&&said!==held&&!r.manual)armAuto()};
  r.onerror=e=>{if(e.error!=='no-speech')cancelAuto();hold=Date.now()+8000;$('err').textContent=e.error==='not-allowed'||e.error==='service-not-allowed'?'마이크 사용이 막혀 있어요. 브라우저에서 마이크를 허용하거나 키보드의 마이크를 써주세요.':e.error==='no-speech'?'말소리가 들리지 않았어요. 다시 눌러주세요.':'음성 인식이 안 됐어요. 키보드의 마이크를 써주세요.'};
  r.onend=()=>{micOff();$('t').focus()};
  try{r.start();rec=r;$('err').textContent='';$('mic').setAttribute('aria-pressed','true');$('mic').textContent='⏹'}catch(x){$('err').textContent='음성 인식을 시작하지 못했어요.'}}}
