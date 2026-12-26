@@ -24,7 +24,7 @@ button{white-space:nowrap}#topic{padding:4px 10px;font-size:13px;border-bottom:2
 <section class="win"><h1>사무실 중계</h1><div id="stage"><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div><div id="who"></div></section>
 <section class="win"><h1>회의실 채팅 <small id="sv"></small></h1><div id="bar"><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">새 회의실</button></div>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
-<div id="topic"></div><details id="bw"><summary id="sum">현황판</summary><div id="board"></div></details><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><div id="autobar" hidden><label><input type="checkbox" id="auto"> 말이 멈추면 자동 전송</label><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden></button><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></section>
+<div id="topic"></div><details id="bw"><summary id="sum">현황판</summary><div id="board"></div></details><div id="stages"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><div id="autobar" hidden><label><input type="checkbox" id="auto"> 자동 전송 (침묵 또는 "전송해")</label><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden></button><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></section>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
@@ -176,8 +176,9 @@ $('t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!
 // 음성 입력: 기본은 입력창에만 넣는다. '자동 전송'을 켠 경우에만 침묵 뒤 1초 카운트다운 후 보낸다
 let quiet,countdown;
 function cancelAuto(){clearTimeout(quiet);clearTimeout(countdown);$('count').hidden=true}
+function needPw(){if($('me').value!=='대표'||$('pw').hidden||$('pw').value.trim())return false;hold=Date.now()+8000;$('err').textContent='대표 비밀번호를 넣어야 자동 전송돼요.';return true}
 function armAuto(){cancelAuto();if(!$('auto').checked||!$('t').value.trim())return;
- quiet=setTimeout(()=>{if($('me').value==='대표'&&!$('pw').hidden&&!$('pw').value.trim()){hold=Date.now()+8000;$('err').textContent='대표 비밀번호를 넣어야 자동 전송돼요.';return}
+ quiet=setTimeout(()=>{if(needPw())return;
   $('count').textContent='1초 뒤 전송 · 누르면 취소';$('count').hidden=false;countdown=setTimeout(()=>$('f').requestSubmit(),1000)},$('gap').value*1000)}
 try{$('auto').checked=localStorage.getItem('autoSend')==='on';$('gap').value=localStorage.getItem('autoGap')||'2'}catch(e){}
 $('auto').onchange=()=>{cancelAuto();try{localStorage.setItem('autoSend',$('auto').checked?'on':'off')}catch(e){}};
@@ -189,7 +190,14 @@ function micOff(){rec=null;$('mic').setAttribute('aria-pressed','false');$('mic'
 function stopMic(){if(!rec)return;const r=rec;r.onresult=r.onerror=r.onend=null;micOff();r.abort()}
 if(SR){$('mic').hidden=false;$('autobar').hidden=false;$('mic').onclick=()=>{if(rec){rec.manual=true;cancelAuto();rec.stop();return}cancelAuto();
  const r=new SR(),head=$('t').value.trim();r.lang='ko-KR';r.interimResults=true;r.continuous=true;
- r.onresult=e=>{const said=Array.from(e.results,x=>x[0].transcript).join('').trim();$('t').value=[head,said].filter(Boolean).join(' ');if(said&&!r.manual)armAuto()};
+ r.onresult=e=>{const said=Array.from(e.results,x=>x[0].transcript).join('').trim();$('t').value=[head,said].filter(Boolean).join(' ');
+  // "전송해"를 따로 끊어 말하면 그 말은 빼고 바로 보냄 (자동 전송을 켠 경우만)
+  const all=Array.from(e.results),end=all[all.length-1];
+  if($('auto').checked&&!r.manual&&end.isFinal&&/^\s*전송\s*해[.!\s]*$/.test(end[0].transcript)){
+   $('t').value=[head,all.slice(0,-1).map(x=>x[0].transcript).join('').trim()].filter(Boolean).join(' ');cancelAuto();
+   if(!$('t').value)return;
+   if(needPw())return;$('f').requestSubmit();return}
+  if(said&&!r.manual)armAuto()};
  r.onerror=e=>{if(e.error!=='no-speech')cancelAuto();hold=Date.now()+8000;$('err').textContent=e.error==='not-allowed'||e.error==='service-not-allowed'?'마이크 사용이 막혀 있어요. 브라우저에서 마이크를 허용하거나 키보드의 마이크를 써주세요.':e.error==='no-speech'?'말소리가 들리지 않았어요. 다시 눌러주세요.':'음성 인식이 안 됐어요. 키보드의 마이크를 써주세요.'};
  r.onend=()=>{micOff();$('t').focus()};
  try{r.start();rec=r;$('err').textContent='';$('mic').setAttribute('aria-pressed','true');$('mic').textContent='⏹'}catch(x){$('err').textContent='음성 인식을 시작하지 못했어요.'}}}
