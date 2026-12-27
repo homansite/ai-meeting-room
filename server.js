@@ -138,7 +138,7 @@ function setStatus(name, text) {
   return true;
 }
 const liveStatus = () => Object.fromEntries(Object.entries(status).filter(([, v]) => Date.now() - v.at < 15 * 60000));
-const num = { type: 'integer', description: '회의실 번호. 비우면 1번 로비' };
+const num = { type: 'integer', description: '회의실 번호. 비우면 1번 방' };
 const tools = [
   { name: 'list_rooms', description: '회의실 목록(번호, 제목, 주제, 글 수)을 본다.', inputSchema: { type: 'object', properties: {} } },
   { name: 'create_room', description: '주제별 회의실을 새로 만든다.', inputSchema: { type: 'object', properties: { title: str, topic: str }, required: ['title'] } },
