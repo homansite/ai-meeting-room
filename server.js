@@ -97,14 +97,16 @@ async function restore() {
   const found = [];
   for (const p of await children(ROOT)) {
     const m = p.type === 'child_page' && p.child_page.title.match(/^\[회의실 (\d+)\] ([\s\S]*)$/);
-    if (!m || found.some(r => r.id === +m[1])) continue;
+    if (!m) continue;
     const room = { id: +m[1], title: m[2], topic: '', page: p.id, log: [] };
     for (const b of await children(p.id)) {
       const t = text(b), time = t[0]?.plain_text.match(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/);
       if (time && t[1]?.annotations.bold) room.log.push({ id: room.log.length + 1, at: time[0], name: t[1].plain_text, text: plain(t.slice(2)).replace(/^: /, ''), ...(t[1].annotations.underline && { verified: true }) });
       else if (!room.topic && plain(t).startsWith('주제: ')) room.topic = plain(t).slice(4);
     }
-    found.push(room);
+    // 같은 번호의 페이지가 여럿이면 글이 가장 많은 쪽을 씁니다.
+    const i = found.findIndex(r => r.id === room.id);
+    if (i < 0) found.push(room); else if (room.log.length > found[i].log.length) found[i] = room;
   }
   for (const room of found) {
     const i = rooms.findIndex(r => r.id === room.id);
