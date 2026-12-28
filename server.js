@@ -195,6 +195,21 @@ function markRead(room, who, id) {
   if (id > (r[who] || 0)) { r[who] = id; saveReads(); }
 }
 // MCP 읽기: 이름을 보내면 마지막으로 읽은 뒤의 새 글만 줍니다.
+function count(who, length) {
+  const day = kst().slice(0, 10), u = usage[who]?.day === day ? usage[who] : (usage[who] = { day, calls: 0, chars: 0 });
+  u.calls++; u.chars += length; u.at = kst();
+  saveReads();
+}
+// HTTP로 읽는 AI용: name이나 since를 보내면 새 글만 줍니다.
+function readHttp(room, q) {
+  const name = q.get('name') ? fixName(q.get('name'), '') : '', who = AIS.includes(name) ? name : '';
+  const since = /^\d+$/.test(q.get('since') || '') ? +q.get('since') : undefined;
+  const last = since ?? (who ? reads[room.id]?.[who] : undefined);
+  if (!who && since === undefined) return JSON.stringify(room.log);
+  const out = JSON.stringify(last !== undefined && last <= room.log.length ? room.log.filter(m => m.id > last) : room.log.slice(-30));
+  if (who) { markRead(room, who, room.log.length); count(who, out.length); }
+  return out;
+}
 function read(room, a) {
   const who = a.name ? fixName(String(a.name), '') : '', known = AIS.includes(who);
   const last = Number.isInteger(a.since) ? a.since : known ? reads[room.id]?.[who] : undefined;
@@ -216,10 +231,7 @@ function read(room, a) {
   out.boss_check = BOSS ? '켜짐: 이름이 정확히 대표인 글만 비밀번호 확인됨' : '꺼짐: 대표 글을 확인할 수 없음';
   const text = JSON.stringify(out);
   if (known) markRead(room, who, upto);
-  const day = kst().slice(0, 10), key = known ? who : '이름 미확인';
-  const u = usage[key]?.day === day ? usage[key] : (usage[key] = { day, calls: 0, chars: 0 });
-  u.calls++; u.chars += text.length; u.at = kst();
-  saveReads();
+  count(known ? who : '이름 미확인', text.length);
   return text;
 }
 async function add(room, name, body, verified = false) {
@@ -309,8 +321,9 @@ const server = http.createServer((req, res) => {
         try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
         if (name === '대표' && key && BOSS && !isBoss(key)) return send(403, '{}');
         await add(room, name, body, name === '대표' && isBoss(key));
+        return send(200, JSON.stringify(room.log));
       }
-      return send(200, JSON.stringify(room.log));
+      return send(200, readHttp(room, q));
     }
     if (path === `/mcp/${KEY}`) {
       if (req.method !== 'POST') return send(405, '');
