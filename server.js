@@ -198,14 +198,17 @@ function markRead(room, who, id) {
 function read(room, a) {
   const who = a.name ? fixName(String(a.name), '') : '', known = AIS.includes(who);
   const last = Number.isInteger(a.since) ? a.since : known ? reads[room.id]?.[who] : undefined;
-  const fresh = !a.full && last !== undefined, after = fresh ? room.log.filter(m => m.id > last) : [];
+  // 기록보다 방의 글이 적으면(초기화) 전체 읽기로 돌아갑니다.
+  const fresh = !a.full && last !== undefined && last <= room.log.length, after = fresh ? room.log.filter(m => m.id > last) : [];
   const messages = fresh ? after.slice(0, 30) : room.log.slice(-30);
   const upto = messages.length ? messages[messages.length - 1].id : Math.min(last || 0, room.log.length);
   const out = { room: { id: room.id, title: room.title, topic: room.topic }, messages, last: upto };
   if (after.length > 30) out.more = `새 글이 ${after.length - 30}개 더 있어요. 다시 읽어 주세요.`;
   out.rooms = roomList().map(r => ({ id: r.id, title: r.title, count: r.count, ...(known && { unread: Math.max(0, r.count - (r.id === room.id ? upto : reads[r.id]?.[who] || 0)) }) }));
+  const b = board();
+  // 생략해도 바뀌었는지 알 수 있게 현황판·도움말 버전을 늘 보냅니다.
+  out.version = sha(JSON.stringify([b.items, b.rooms, HELP])).toString('hex').slice(0, 8);
   if (!fresh || messages.length) {
-    const b = board();
     out.board = a.full ? b : { items: b.items, rooms: b.rooms };
   }
   if (!fresh) out.help = HELP;

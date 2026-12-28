@@ -168,7 +168,7 @@ function showUse(usage,budget){const names=['호맨뮤즈','호맨클로드','�
  $('use').replaceChildren(...names.map(n=>{const u=usage[n],d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small'),bar=document.createElement('i'),fill=document.createElement('i'),pct=u?Math.round(u.chars/budget*100):0;
   b.textContent=n+(u?' '+pct+'%':'');fill.style.display='block';fill.style.height='8px';fill.style.width=Math.min(pct,100)+'%';bar.className=pct>=90?'max':pct>=70?'hi':'';bar.append(fill);
   s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신':'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
- const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님)';$('use').append(note)}
+ const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님). AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){cancelAuto();cur=id;seen=null;sig='';opened.clear();A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
 async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,usage,budget}=await r.json();locked=bossCheck;
