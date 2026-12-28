@@ -17,7 +17,7 @@ const VAPID = push.keys(KEY), subs = new Map(), SUBS = '알림 구독';
 let subPage;
 // 읽음 기록과 AI별 읽기량은 노션 '읽음 기록' 페이지의 한 문단에 덮어씁니다.
 const READS = '읽음 기록', AIS = ['호맨뮤즈', '호맨클로드', '호맨피클'], BUDGET = +process.env.READ_BUDGET || 100000;
-let reads = {}, usage = {}, readPage, readBlock, readTimer;
+let reads = {}, readTimes = {}, usage = {}, readPage, readBlock, readTimer;
 const NAMES = ['대표', '호맨뮤즈', '호맨클로드', '호맨피클'];
 // 이름을 고정합니다. 뮤즈 → 호맨뮤즈, "[호맨피클]" 머리표가 붙은 '대표' 글 → 호맨피클.
 function fixName(name, text) {
@@ -125,7 +125,7 @@ async function restore() {
     if (p.type === 'child_page' && p.child_page.title === READS) {
       readPage = p.id;
       const b = (await children(p.id)).find(b => text(b).length);
-      if (b) { readBlock = b.id; try { const v = JSON.parse(plain(text(b))); reads = v.reads || {}; usage = v.usage || {}; } catch {} }
+      if (b) { readBlock = b.id; try { const v = JSON.parse(plain(text(b))); reads = v.reads || {}; readTimes = v.readTimes || {}; usage = v.usage || {}; } catch {} }
     }
     const m = p.type === 'child_page' && p.child_page.title.match(/^\[회의실 (\d+)\] ([\s\S]*)$/);
     if (!m) continue;
@@ -183,7 +183,7 @@ function saveReads() {
   readTimer = setTimeout(() => {
     readTimer = null;
     store(async () => {
-      const rich = { paragraph: { rich_text: chunks(JSON.stringify({ reads, usage })) } };
+      const rich = { paragraph: { rich_text: chunks(JSON.stringify({ reads, readTimes, usage })) } };
       readPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: READS } }] } } })).id;
       if (readBlock) await notion('PATCH', `blocks/${readBlock}`, rich);
       else readBlock = (await notion('PATCH', `blocks/${readPage}/children`, { children: [paragraph(rich.paragraph.rich_text)] })).results[0].id;
@@ -192,7 +192,13 @@ function saveReads() {
 }
 function markRead(room, who, id) {
   const r = reads[room.id] ||= {};
-  if (id > (r[who] || 0)) { r[who] = id; saveReads(); }
+  if (id <= (r[who] || 0)) return;
+  r[who] = id;
+  // [몇 번 글까지, 언제]. 오래된 기록을 버리면 그 앞의 시각은 비워 둡니다.
+  const t = (readTimes[room.id] ||= {})[who] ||= [];
+  t.push([id, kst().slice(11, 16)]);
+  if (t.length > 60) { t.shift(); t[0] = [t[0][0], '']; }
+  saveReads();
 }
 // MCP 읽기: 이름을 보내면 마지막으로 읽은 뒤의 새 글만 줍니다.
 function count(who, length) {
@@ -212,9 +218,11 @@ function readHttp(room, q) {
 }
 function read(room, a) {
   const who = a.name ? fixName(String(a.name), '') : '', known = AIS.includes(who);
-  const last = Number.isInteger(a.since) ? a.since : known ? reads[room.id]?.[who] : undefined;
+  // 도구 설명이 오래된 클라이언트는 숫자·참거짓을 글자로 보내기도 합니다.
+  const full = a.full === true || a.full === 'true', since = /^\d+$/.test(String(a.since)) ? +a.since : undefined;
+  const last = since !== undefined ? since : known ? reads[room.id]?.[who] : undefined;
   // 기록보다 방의 글이 적으면(초기화) 전체 읽기로 돌아갑니다.
-  const fresh = !a.full && last !== undefined && last <= room.log.length, after = fresh ? room.log.filter(m => m.id > last) : [];
+  const fresh = !full && last !== undefined && last <= room.log.length, after = fresh ? room.log.filter(m => m.id > last) : [];
   const messages = fresh ? after.slice(0, 30) : room.log.slice(-30);
   const upto = messages.length ? messages[messages.length - 1].id : Math.min(last || 0, room.log.length);
   const out = { room: { id: room.id, title: room.title, topic: room.topic }, messages, last: upto };
@@ -226,7 +234,7 @@ function read(room, a) {
   if (!fresh || messages.length) {
     // AI에게는 최근 결정 5건만 보냅니다.
     const old = new Set(b.items.filter(v => v.kind === '결정').slice(0, -5));
-    out.board = a.full ? b : { items: b.items.filter(v => !old.has(v)), rooms: b.rooms };
+    out.board = full ? b : { items: b.items.filter(v => !old.has(v)), rooms: b.rooms };
   }
   if (!fresh) out.help = HELP;
   if (!known) out.tip = 'name에 본인 이름(호맨뮤즈·호맨클로드·호맨피클)을 넣으면 새 글만 받고 읽음 표시가 됩니다.';
@@ -242,7 +250,7 @@ async function add(room, name, body, verified = false) {
   const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000), ...(verified && { verified: true }) };
   room.log.push(item);
   // 대표 본인 글은 알리지 않습니다.
-  if (!who.includes('대표')) notify({ title: `${who} · ${room.title}`, body: item.text.replace(/\s+/g, ' ').slice(0, 120), room: room.id });
+  if (!who.includes('대표')) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.length - reads[r.id]['대표'] : 0), 0), title: `${who} · ${room.title}`, body: item.text.replace(/\s+/g, ' ').slice(0, 120), room: room.id });
   await store(() => save(room, item));
   return item.id;
 }
@@ -307,7 +315,7 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') markRead(r, '대표', r.log.length);
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), board: board(), saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), board: board(), saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/rooms` && req.method === 'POST') {
       let j;

@@ -25,7 +25,7 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 #who .s,.st{display:inline-block;margin-right:4px;padding:0 5px;border-radius:4px;background:#e5e7eb;font-size:11px}#who .work,.st.on{background:#2457a6;color:#fff}#who .ok{background:#b42318;color:#fff}.st.end{background:#1f7a46;color:#fff}.st.no{background:#b42318;color:#fff}
 #stages{display:flex;gap:3px;font-size:12px}#stages span{flex:1;text-align:center;border:1px solid #dde1e7;border-radius:4px}#stages span.on{background:#2457a6;color:#fff}
 #bw{margin-top:12px}#bw>summary{cursor:pointer;font-weight:bold}#board>div{padding:4px 0;border-bottom:1px solid #eef0f3}#board b{margin-right:4px}#board .w{color:#b42318}#board button{font-size:12px;padding:0 6px;margin-left:6px}#board summary{cursor:pointer;color:#6b7280}
-#map{position:fixed;right:12px;top:56px;width:240px;background:#0e0b09;border:1px solid #c5ccd6;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px #0003;z-index:5}canvas{display:block;width:100%;image-rendering:pixelated}
+#map{position:fixed;right:12px;top:56px;width:240px;background:#0e0b09;border:1px solid #c5ccd6;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px #0003;z-index:5;cursor:zoom-in}#map.big{width:min(960px,94vw);cursor:zoom-out}#mapx{position:absolute;right:4px;top:4px;padding:0 8px}canvas{display:block;width:100%;image-rendering:pixelated}
 #f{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-top:1px solid #dde1e7;background:#fff}textarea{flex:1 1 200px;height:58px;resize:none}
 #pw{flex:1 1 140px}#me{flex:0 0 auto}#wake{flex:1 0 100%;font-size:13px;background:#fff;color:#4b5563;border-color:#c5ccd6;white-space:normal}#wake[aria-pressed=true]{background:#1f7a46;color:#fff}
 #autobar{flex:1 0 100%;display:none;gap:8px;align-items:center;font-size:13px}#autobar.on{display:flex}
@@ -38,7 +38,7 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
 <details id="side" open><summary>요약 보기</summary><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><h2>AI 읽기량 (오늘)</h2><div id="use"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div><div id="pick" hidden></div></details></details>
 <main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
-<div id="map" hidden><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div>
+<div id="map" hidden><button type="button" id="mapx" aria-label="사무실 닫기">✕</button><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
 const A=[
@@ -184,17 +184,23 @@ function showBoard(board,room){lastBoard=[board,room];const open=board.items.fil
  if(next!==drawn){const top=$('side').scrollTop;drawn=next;$('board').replaceChildren(...rows);$('side').scrollTop=top}
  bar();
  $('stages').replaceChildren(...['제안','토의','결정','구현','검증','완료'].map(v=>{const s=el('span',v);if(x.stage===v)s.className='on';return s}))}
-// 글마다 누가 읽었는지 (글쓴이 본인은 뺍니다)
-function showReads(m,reads){const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60;m.forEach(x=>{const p=$('m'+x.id);if(!p)return;const names=['대표','호맨뮤즈','호맨클로드','호맨피클'].filter(n=>reads[n]>=x.id&&!x.name.startsWith(n)).map(n=>n.replace('호맨',''));let d=p.querySelector('.rd');if(!names.length){if(d)d.remove();return}if(!d){d=document.createElement('div');d.className='rd';p.append(d)}const s='읽음: '+names.join('·');if(d.textContent!==s)d.textContent=s});if(end)box.scrollTop=box.scrollHeight}
+// 글마다 누가 언제 읽었는지, 누가 아직인지 (글쓴이 본인은 뺍니다)
+const TRACK_SINCE='2026-12-28 14:30:00';
+function showReads(m,reads,times){const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+ m.forEach(x=>{const p=$('m'+x.id);if(!p)return;const yes=[],no=[];
+  if(x.at>=TRACK_SINCE)['대표','호맨뮤즈','호맨클로드','호맨피클'].filter(n=>!x.name.startsWith(n)).forEach(n=>{const short=n.replace('호맨','');if(!(reads[n]>=x.id))return no.push(short);const t=(times[n]||[]).find(v=>v[0]>=x.id);yes.push(short+(t&&t[1]?' '+t[1]:''))});
+  const s=x.at<TRACK_SINCE?'읽음 기록 없음':[yes.length?'읽음: '+yes.join(' · '):'',no.length?'안 읽음: '+no.join('·'):''].filter(Boolean).join(' | ');
+  let d=p.querySelector('.rd');if(!d){d=document.createElement('div');d.className='rd';p.append(d)}if(d.textContent!==s)d.textContent=s});
+ if(end)box.scrollTop=box.scrollHeight}
 // 실측한 것은 회의실에서 받아간 글자 수뿐입니다. 구독 할당량은 가져올 수 없습니다.
 function showUse(usage,budget){const names=['호맨뮤즈','호맨클로드','호맨피클'];if(usage['이름 미확인'])names.push('이름 미확인');
- $('use').replaceChildren(...names.map(n=>{const u=usage[n],d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small'),bar=document.createElement('i'),fill=document.createElement('i'),pct=u?Math.round(u.chars/budget*100):0;
+ $('use').replaceChildren(...names.map(n=>{const u=usage[n],d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small'),bar=document.createElement('i'),fill=document.createElement('i'),pct=u?Math.round(u.chars/budget*100):0,old=u&&Date.now()-new Date(u.at.replace(' ','T')+'+09:00')>3600000;
   b.textContent=n+(u?' '+pct+'%':'');fill.style.display='block';fill.style.height='8px';fill.style.width=Math.min(pct,100)+'%';bar.className=pct>=90?'max':pct>=70?'hi':'';bar.append(fill);
-  s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신':'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
- const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님). AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
+  s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신'+(old?' (오래됨)':''):'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
+ const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님), 매일 00:00 초기화. AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){cancelAuto();cur=id;seen=null;sig='';opened.clear();A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
-async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,usage,budget}=await r.json();locked=bossCheck;
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
  const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title])]);if(names!==list){list=names;$('doors').replaceChildren(...rooms.map(x=>{const b=el('button','🚪'+x.id+'. '+x.title);b.type='button';b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>go(x.id);return b}))}
@@ -214,12 +220,14 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
   [...box.children].forEach(p=>{const t=p.lastChild;if(opened.has(p.id))p.classList.add('open');else if(t.scrollHeight<=t.clientHeight+2)return;
    const more=el('button',opened.has(p.id)?'접기':'더 보기');more.type='button';more.className='more';more.onclick=()=>{const on=p.classList.toggle('open');on?opened.add(p.id):opened.delete(p.id);more.textContent=on?'접기':'더 보기'};p.append(more)});
   if(end)box.scrollTop=box.scrollHeight}
- showReads(m,reads);showUse(usage,budget);
+ showReads(m,reads,readTimes);showUse(usage,budget);
 }catch(e){if(my!==turn)return;$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
  timer=setTimeout(load,3000)}
 // 모바일은 현황판을 접은 채 시작하고, 마지막 선택을 기억합니다.
 {let v=null;try{v=localStorage.getItem('board')}catch(e){}$('bw').open=v?v==='open':true;$('side').open=!matchMedia('(max-width:760px)').matches}
-$('mapbtn').onclick=()=>{const on=$('map').hidden;$('map').hidden=!on;$('mapbtn').setAttribute('aria-pressed',on)};
+const showMap=on=>{$('map').hidden=!on;$('map').classList.remove('big');$('mapbtn').setAttribute('aria-pressed',on)};
+$('mapbtn').onclick=()=>showMap($('map').hidden);$('mapx').onclick=e=>{e.stopPropagation();showMap(false)};$('map').onclick=()=>$('map').classList.toggle('big');
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('map').hidden)showMap(false)});
 $('sum').onclick=()=>setTimeout(()=>{try{localStorage.setItem('board',$('bw').open?'open':'closed')}catch(e){}});
 load();
 // 알림: 아이폰은 '홈 화면에 추가'한 아이콘으로 열어야 켤 수 있습니다.

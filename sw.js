@@ -2,6 +2,7 @@
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch {}
+  if (m.badge && self.navigator.setAppBadge) e.waitUntil(self.navigator.setAppBadge(m.badge).catch(() => {}));
   e.waitUntil(self.registration.showNotification(m.title || 'AI 회의실', { body: m.body || '새 글이 있어요', tag: 'room-' + (m.room || 1), icon: 'icon.png', data: { room: m.room || 1 } }));
 });
 self.addEventListener('notificationclick', e => {
