@@ -68,7 +68,7 @@ function board() {
     if (asked.has(v.key)) v.asked = true;
     if (checks[v.key]) v.checks = [...checks[v.key].values()];
   });
-  return { items: items.filter(v => !closed(v)), done: items.filter(closed).slice(-20), rooms: extra };
+  return { items: items.filter(v => !closed(v)), done: [...items.filter(v => closed(v) && v.kind !== '결정').slice(-20), ...items.filter(v => closed(v) && v.kind === '결정')], rooms: extra };
 }
 async function notion(method, path, body) {
   for (let i = 0; ; i++) {
@@ -224,7 +224,9 @@ function read(room, a) {
   // 생략해도 바뀌었는지 알 수 있게 현황판·도움말 버전을 늘 보냅니다.
   out.version = sha(JSON.stringify([b.items, b.rooms, HELP])).toString('hex').slice(0, 8);
   if (!fresh || messages.length) {
-    out.board = a.full ? b : { items: b.items, rooms: b.rooms };
+    // AI에게는 최근 결정 5건만 보냅니다.
+    const old = new Set(b.items.filter(v => v.kind === '결정').slice(0, -5));
+    out.board = a.full ? b : { items: b.items.filter(v => !old.has(v)), rooms: b.rooms };
   }
   if (!fresh) out.help = HELP;
   if (!known) out.tip = 'name에 본인 이름(호맨뮤즈·호맨클로드·호맨피클)을 넣으면 새 글만 받고 읽음 표시가 됩니다.';
