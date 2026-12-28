@@ -22,7 +22,7 @@ button.sub{background:#fff;color:#2457a6}#board>button.sub{margin-top:6px;font-s
 #side{grid-column:2;grid-row:3;overflow-y:auto;min-height:0;background:#fff;border-left:1px solid #dde1e7;padding:8px 12px;font-size:13px}#side>summary{font-weight:bold;cursor:pointer}@media(min-width:761px){#side>summary{display:none}}
 h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4ff;border-radius:8px;padding:6px 10px;cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 #who>div{padding:5px 0;border-bottom:1px solid #eef0f3;cursor:pointer;overflow-wrap:anywhere}#who p{margin:0;color:#4b5563;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-#who .s,.st{display:inline-block;margin-right:4px;padding:0 5px;border-radius:4px;background:#e5e7eb;font-size:11px}#who .work,.st.on{background:#2457a6;color:#fff}#who .ok{background:#b42318;color:#fff}.st.end{background:#1f7a46;color:#fff}.st.no{background:#b42318;color:#fff}
+#who .s,.st{display:inline-block;margin-right:4px;padding:0 5px;border-radius:4px;background:#e5e7eb;font-size:11px}#who .work,.st.on{background:#2457a6;color:#fff}#who .ok{background:#b42318;color:#fff}#who .s.on{background:#1b5fc4;color:#fff}#who .s.off{background:#c0302a;color:#fff}#who small{color:#6b7280}.st.end{background:#1f7a46;color:#fff}.st.no{background:#b42318;color:#fff}
 #stages{display:flex;gap:3px;font-size:12px}#stages span{flex:1;text-align:center;border:1px solid #dde1e7;border-radius:4px}#stages span.on{background:#2457a6;color:#fff}
 #bw{margin-top:12px}#bw>summary{cursor:pointer;font-weight:bold}#board>div{padding:4px 0;border-bottom:1px solid #eef0f3}#board b{margin-right:4px}#board .w{color:#b42318}#board button{font-size:12px;padding:0 6px;margin-left:6px}#board summary{cursor:pointer;color:#6b7280}
 #map{position:fixed;right:12px;top:56px;width:240px;background:#0e0b09;border:1px solid #c5ccd6;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px #0003;z-index:5;cursor:zoom-in}#map.big{width:min(960px,94vw);cursor:zoom-out}#mapx{position:absolute;right:4px;top:4px;padding:0 8px}canvas{display:block;width:100%;image-rendering:pixelated}
@@ -46,7 +46,7 @@ const A=[
  {id:'claude',n:'호맨클로드',hair:'#2a2633',top:'#2f66ad',desk:[228,100],rest:[182,150],color:'#1d4f91'},
  {id:'muse',n:'호맨뮤즈',hair:'#c9557f',top:'#7d4db0',desk:[92,166],rest:[136,196],color:'#6d2f9c'},
  {id:'pickle',n:'호맨피클',hair:'#3d7a34',top:'#d99a22',desk:[228,166],rest:[184,196],color:'#2f6b28'}];
-A.forEach((a,i)=>{Object.assign(a,{x:a.rest[0],y:a.rest[1],say:'',until:0,work:'',seed:i*1.7});const d=document.createElement('div');a.el=d;$('who').append(d)});
+A.forEach((a,i)=>{Object.assign(a,{x:a.desk[0],y:a.desk[1]+30,say:'',until:0,work:'',seed:i*1.7});const d=document.createElement('div');a.el=d;$('who').append(d)});
 const who=m=>{const s=m.name+' '+(m.text.match(/^\[[^\]]*\]/)||[''])[0];return A[/피클|pickle/i.test(s)?3:/뮤즈|muse/i.test(s)?2:/claude|클로드/i.test(s)?1:/대표/.test(s)?0:-1]};
 const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
 // 바닥과 벽은 한 번만 그려 두고 다시 씁니다.
@@ -105,14 +105,20 @@ function sprite(id,leg){const k=id+leg;if(cache[k])return cache[k];
  const c=off(22,rows.length+2),x=c.getContext('2d'),p={...COMMON,...PAL[id]},at=(i,j)=>(rows[j]||'')[i]&&rows[j][i]!=='.'?rows[j][i]:null;
  for(let j=-1;j<=rows.length;j++)for(let i=-1;i<=20;i++){const v=at(i,j);const col=v?p[v]:(at(i-1,j)||at(i+1,j)||at(i,j-1)||at(i,j+1))?p.o:null;if(col){x.fillStyle=col;x.fillRect(i+1,j+1,1,1)}}
  return cache[k]=c}
-function person(a,t,moving,typing){
- const x=Math.round(a.x),y=Math.round(a.y),leg=moving?Math.floor(t*7)%2:0,bob=moving?leg:Math.floor(t*1.6+a.seed)%2,s=sprite(a.id,leg);
+function person(a,t,moving,typing){g.globalAlpha=a.on||moving?1:.4;
+ const x=Math.round(a.x),y=Math.round(a.y),leg=moving?Math.floor(t*7)%2:0,bob=moving?leg:a.on?Math.floor(t*4+a.seed)%2:0,s=sprite(a.id,leg);
  oval(x,y+1,13,3,'#0006');g.drawImage(s,x-44/3,y+3-bob-s.height*4/3,88/3,s.height*4/3);
- if(typing&&Math.floor(t*8)%2){R(x-13,y-15,4,4,'#fbd3a8');R(x+9,y-15,4,4,'#fbd3a8')}}
-// 머리 위 이름표
-function label(a){g.font="bold 25px 'Gowun Dodum',sans-serif";g.textAlign='left';const w=g.measureText(a.n).width+28,x=a.x*3-w/2,y=(a.y-40)*3;
- R2(x,y-20,20,20,'#1d3a12');R2(x+2,y-18,16,16,'#5fae3a');R2(x+8,y-16,4,12,'#fff');R2(x+4,y-12,12,4,'#fff');
- g.lineWidth=5;g.lineJoin='round';g.strokeStyle='#140b05';g.strokeText(a.n,x+26,y-3);g.fillStyle='#fff';g.fillText(a.n,x+26,y-3)}
+ if(typing){const k=Math.floor(t*8)%2;R(x-13,y-15+k*3,4,4,'#fbd3a8');R(x+9,y-12-k*3,4,4,'#fbd3a8');for(let i=0;i<=Math.floor(t*3+a.seed)%3;i++)R(x+12+i*4,y-36,2,2,'#fff')}g.globalAlpha=1}
+// 머리 위 이름표. 앞의 불: 파랑 일중, 빨강 부재
+const lamp=(x,y,on,t)=>{g.beginPath();g.arc(x,y,13,0,7);g.fillStyle=on?'#2f7df6':'#e0403a';g.fill();g.lineWidth=3;g.strokeStyle='#fff';g.stroke();
+ if(on){g.beginPath();g.arc(x,y,16+(t*12)%10,0,7);g.strokeStyle='#2f7df688';g.stroke()}};
+const stroked=(text,x,y,c)=>{g.lineWidth=5;g.lineJoin='round';g.strokeStyle='#140b05';g.strokeText(text,x,y);g.fillStyle=c;g.fillText(text,x,y)};
+function label(a,t){g.font="bold 25px 'Gowun Dodum',sans-serif";g.textAlign='left';const w=g.measureText(a.n).width+34,x=a.x*3-w/2,y=(a.y-40)*3;
+ lamp(x+12,y-11,a.on,t);stroked(a.n,x+34,y-3,'#fff');
+ g.font="bold 20px 'Gowun Dodum',sans-serif";g.textAlign='center';
+ stroked(a.on?'일중':'부재'+(a.seenAt?' · '+a.seenAt:''),a.x*3,a.y*3+32,a.on?'#9cc7ff':'#ff9d95')}
+function legend(){g.textAlign='left';g.font="bold 22px 'Gowun Dodum',sans-serif";R2(8,8,520,40,'#000a');
+ lamp(32,28,true,0);g.fillStyle='#fff';g.fillText('일중',52,36);lamp(132,28,false,0);g.fillStyle='#fff';g.fillText('부재 (10분 넘게 활동 없음)',152,36)}
 const R2=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
 function bubble(a,text){g.font="18px 'Gowun Dodum',sans-serif";const ch=Array.from(text.replace(/\s+/g,' ')),lines=[];let l='';
  for(const c of ch){if(g.measureText(l+c).width>220){lines.push(l);l=c;if(lines.length===2)break}else l+=c}
@@ -123,11 +129,11 @@ let last=performance.now();
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function frame(now){if($('map').hidden){last=now;return requestAnimationFrame(frame)}const dt=Math.min(.1,(now-last)/1000);last=now;const t=calm?0:now/1000,tn=Date.now();
  g.setTransform(3,0,0,3,0,0);g.imageSmoothingEnabled=false;room(t);
- const draw=A.map(a=>{const busy=!!a.work||tn<a.until,goal=[a.desk[0],a.desk[1]+30],dx=goal[0]-a.x,dy=goal[1]-a.y,d=Math.hypot(dx,dy),step=Math.min(d,48*dt);
+ const draw=A.map(a=>{const busy=a.on||tn<a.until,goal=[a.desk[0],a.desk[1]+30],dx=goal[0]-a.x,dy=goal[1]-a.y,d=Math.hypot(dx,dy),step=Math.min(d,48*dt);
   if(d>.5){a.x+=dx/d*step;a.y+=dy/d*step}return{a,busy,moving:d>1.5}});
  const items=[];draw.forEach(v=>{items.push([v.a.desk[1]+8,()=>desk(v.a,t,v.busy&&!v.moving)]);items.push([v.a.y,()=>person(v.a,t,v.moving,v.busy&&!v.moving)])});
  items.sort((p,q)=>p[0]-q[0]).forEach(i=>i[1]());
- g.setTransform(1,0,0,1,0,0);draw.forEach(v=>label(v.a));
+ g.setTransform(1,0,0,1,0,0);draw.forEach(v=>label(v.a,t));legend();
  draw.forEach(v=>{if(tn<v.a.until)bubble(v.a,v.a.say);else if(v.a.work)bubble(v.a,'작업 중: '+v.a.work)});
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
@@ -199,8 +205,8 @@ function showUse(usage,budget){const names=['호맨뮤즈','호맨클로드','�
   s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신'+(old?' (오래됨)':''):'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
  const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님), 매일 00:00 초기화. AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
-function go(id){disarm();cancelAuto();cur=id;seen=null;sig='';opened.clear();A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
-async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
+function go(id){disarm();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  $('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
@@ -209,8 +215,12 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
  showBoard(board,room);
  A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();
   const wait=board.items.filter(v=>v.kind==='승인'&&(a.id==='boss'?true:v.by===a.n)).length;
-  const[st,cls]=wait||/^승인/.test(a.work)?['승인 필요','ok']:a.work?['작업 중','work']:['대기',''];
-  const tag=el('span',st);tag.className='s '+cls;a.el.replaceChildren(tag,el('b',a.n+(last?' #'+last.id:'')),el('p',a.work||(last?last.text:'아직 글 없음')));a.el.onclick=()=>{if(last)jump(last.id)}});
+  // 10분 안에 읽거나 쓴 기록이 있거나 작업 표시가 켜져 있으면 일중, 아니면 부재.
+  const at=active[a.n]||'',ms=s=>Date.parse(s.replace(' ','T'));a.on=!!s||!!at&&ms(now)-ms(at)<600000;
+  a.seenAt=at?(at.slice(0,10)===now.slice(0,10)?at.slice(11,16):at.slice(5,16)):'';
+  const tag=el('span',a.on?'● 일중':'● 부재');tag.className='s '+(a.on?'on':'off');const tags=[tag];
+  if(wait||/^승인/.test(a.work)){const w=el('span','승인 필요');w.className='s ok';tags.push(w)}
+  a.el.replaceChildren(...tags,el('b',a.n+(last?' #'+last.id:'')),el('small',' 마지막 활동 '+(a.seenAt||'기록 없음')),el('p',a.work||(last?last.text:'아직 글 없음')));a.el.onclick=()=>{if(last)jump(last.id)}});
  const ask=m.filter(x=>x.name==='대표'&&(x.verified||!bossCheck)).pop();$('ask').textContent=ask?ask.text:'아직 없음';$('ask').onclick=()=>{if(ask)jump(ask.id)};
  const max=m.length?m[m.length-1].id:0;
  if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=x.text.replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});

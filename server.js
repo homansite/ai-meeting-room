@@ -227,6 +227,15 @@ function count(who, length) {
   u.calls++; u.chars += length; u.at = kst();
   saveReads();
 }
+// 사무실 보기의 일중·부재 판정용 '마지막 활동': 읽기와 글쓰기 중 가장 늦은 시각입니다.
+let bossAt = '';
+function lastActive() {
+  const out = {}, put = (n, at) => { if (at && NAMES.includes(n) && !(out[n] >= at)) out[n] = at; };
+  for (const [n, u] of Object.entries(usage)) put(n, u.at);
+  for (const r of rooms) for (const m of r.log) put(m.name, m.at);
+  put('대표', bossAt);
+  return out;
+}
 // HTTP로 읽는 AI용: name이나 since를 보내면 새 글만 줍니다.
 function readHttp(room, q) {
   const name = q.get('name') ? fixName(q.get('name'), '') : '', who = AIS.includes(name) ? name : '';
@@ -334,9 +343,9 @@ const server = http.createServer((req, res) => {
     if (path === `/${KEY}/state`) {
       const r = room || rooms[0];
       // 화면을 보고 있는 대표의 읽음 표시
-      if (q.get('seen') === '1') markRead(r, '대표', r.log.length);
+      if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), board: board(), saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/rooms` && req.method === 'POST') {
       let j;
