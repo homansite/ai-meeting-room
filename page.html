@@ -34,7 +34,7 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 #mic[aria-pressed=true]{background:#b42318;border-color:#b42318}
 @media(max-width:760px){body{display:flex;flex-direction:column}#chat{flex:1}#side{flex:none;max-height:45%;border-left:0;border-bottom:1px solid #dde1e7}#doors{order:9;flex:1 0 100%}#top h1{margin-right:auto}textarea{flex-basis:100%}#mic,#f>button:last-child{flex:1;min-height:38px}}
 </style></head><body>
-<header id="top"><h1>AI 회의실</h1><small id="sv"></small><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">+ 새 회의실</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button></header>
+<header id="top"><h1>AI 회의실</h1><small id="sv"></small><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">+ 새 회의실</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button></header>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
 <details id="side" open><summary>요약 보기</summary><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><h2>AI 읽기량 (오늘)</h2><div id="use"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div><div id="pick" hidden></div></details></details>
 <main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
@@ -199,9 +199,10 @@ function showUse(usage,budget){const names=['호맨뮤즈','호맨클로드','�
   s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신'+(old?' (오래됨)':''):'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
  const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님), 매일 00:00 초기화. AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
-function go(id){cancelAuto();cur=id;seen=null;sig='';opened.clear();A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
+function go(id){disarm();cancelAuto();cur=id;seen=null;sig='';opened.clear();A.forEach((a,i)=>{a.x=130+i*20;a.y=238});history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
 async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
+ $('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
  const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title])]);if(names!==list){list=names;$('doors').replaceChildren(...rooms.map(x=>{const b=el('button','🚪'+x.id+'. '+x.title);b.type='button';b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>go(x.id);return b}))}
  roomTitle=(rooms.find(x=>x.id===cur)||{}).title||'';$('topic').textContent='🚪'+cur+'. '+((rooms.find(x=>x.id===cur)||{}).title||'')+' · 주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
@@ -247,6 +248,14 @@ $('bell').onclick=async()=>{const say=t=>{hold=Date.now()+10000;$('err').textCon
 addEventListener('hashchange',()=>{const n=Number((location.hash.match(/room=(\d+)/)||[])[1]);if(n&&n!==cur)go(n)});
 $('add').onclick=()=>{$('new').hidden=!$('new').hidden;if(!$('new').hidden)$('nt').focus()};
 $('new').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{const r=await fetch(base+'/rooms',{method:'POST',body:JSON.stringify({title:$('nt').value,topic:$('np').value})});if(!r.ok)throw 0;const{id}=await r.json();$('new').reset();$('new').hidden=true;go(id)}catch(x){$('err').textContent='회의실을 만들지 못했어요. 제목을 확인하고 다시 눌러주세요.'}if(b)b.disabled=false};
+// 삭제는 두 번 눌러야 실행됩니다. 5초 안에 다시 누르지 않으면 취소됩니다.
+let armed=0,armTimer,count1=0,deleting=false;
+function disarm(){clearTimeout(armTimer);armed=0;$('del').textContent='🗑 이 방 삭제'}
+$('del').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};
+ if(!$('pw').value.trim()){$('pw').focus();return say('삭제하려면 대표 비밀번호를 넣어 주세요.')}
+ if(armed!==cur){disarm();armed=cur;$('del').textContent='정말 삭제? 다시 누르기';say(cur+'번 방 "'+roomTitle+'"의 글 '+count1+'개가 사라져요. 5초 안에 다시 누르면 삭제해요.');armTimer=setTimeout(()=>{disarm();say('삭제를 취소했어요.')},5000);return}
+ const id=armed;disarm();if(deleting)return;deleting=true;
+ try{const r=await fetch(base+'/rooms/delete?room='+id,{method:'POST',headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();go(1);say(id+'번 방을 삭제했어요. 노션 휴지통에서 복원할 수 있어요.')}catch(x){say('삭제하지 못했어요. 다시 눌러주세요.')}finally{deleting=false}};
 let sending=false;
 $('f').onsubmit=async e=>{e.preventDefault();cancelAuto();if(sending)return;stopMic();restartWake();const v=$('t').value.trim();if(!v)return;sending=true;try{const r=await fetch(base+'/messages?room='+cur+'&name='+encodeURIComponent($('me').value),{method:'POST',headers:$('me').value==='대표'?bossHead():{},body:v});if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}finally{sending=false}};
 $('t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)$('f').requestSubmit()}};

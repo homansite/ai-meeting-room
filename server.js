@@ -18,6 +18,8 @@ let subPage;
 // 읽음 기록과 AI별 읽기량은 노션 '읽음 기록' 페이지의 한 문단에 덮어씁니다.
 const READS = '읽음 기록', AIS = ['호맨뮤즈', '호맨클로드', '호맨피클'], BUDGET = +process.env.READ_BUDGET || 100000;
 let reads = {}, readTimes = {}, usage = {}, readPage, readBlock, readTimer;
+// 지운 방의 번호를 다시 쓰지 않도록 가장 컸던 번호를 읽음 기록에 함께 남깁니다.
+let lastId = 1;
 const NAMES = ['대표', '호맨뮤즈', '호맨클로드', '호맨피클'];
 // 이름을 고정합니다. 뮤즈 → 호맨뮤즈, "[호맨피클]" 머리표가 붙은 '대표' 글 → 호맨피클.
 function fixName(name, text) {
@@ -125,7 +127,7 @@ async function restore() {
     if (p.type === 'child_page' && p.child_page.title === READS) {
       readPage = p.id;
       const b = (await children(p.id)).find(b => text(b).length);
-      if (b) { readBlock = b.id; try { const v = JSON.parse(plain(text(b))); reads = v.reads || {}; readTimes = v.readTimes || {}; usage = v.usage || {}; } catch {} }
+      if (b) { readBlock = b.id; try { const v = JSON.parse(plain(text(b))); reads = v.reads || {}; readTimes = v.readTimes || {}; usage = v.usage || {}; lastId = Math.max(lastId, v.lastId || 1); } catch {} }
     }
     const m = p.type === 'child_page' && p.child_page.title.match(/^\[회의실 (\d+)\] ([\s\S]*)$/);
     if (!m) continue;
@@ -150,10 +152,29 @@ const roomList = () => rooms.map(r => ({ id: r.id, title: r.title, topic: r.topi
 async function createRoom(title, topic) {
   title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!title || rooms.length >= 200) return null;
-  const room = { id: Math.max(...rooms.map(r => r.id)) + 1, title, topic: String(topic || '').trim().slice(0, 500), log: [] };
+  const room = { id: Math.max(lastId, ...rooms.map(r => r.id)) + 1, title, topic: String(topic || '').trim().slice(0, 500), log: [] };
   rooms.push(room);
+  lastId = room.id;
+  saveReads();
   await store(() => ensurePage(room));
   return room;
+}
+// 방 삭제: 노션 페이지는 휴지통으로 보내므로 노션에서 복원할 수 있습니다. 1번 방은 지우지 않습니다.
+async function deleteRoom(room) {
+  const i = rooms.indexOf(room);
+  if (i < 0 || room.id === 1) return false;
+  lastId = Math.max(lastId, ...rooms.map(r => r.id));
+  rooms.splice(i, 1);
+  let ok = !(TOKEN && ROOT);
+  await store(async () => {
+    // 같은 번호의 페이지가 여럿이면 모두 보내야 재시작 뒤 되살아나지 않습니다.
+    for (const p of await children(ROOT)) if (p.type === 'child_page' && p.child_page.title.startsWith(`[회의실 ${room.id}] `)) await notion('PATCH', `pages/${p.id}`, { archived: true });
+    ok = true;
+  });
+  if (!ok) { rooms.push(room); rooms.sort((a, b) => a.id - b.id); return false; }
+  delete reads[room.id]; delete readTimes[room.id];
+  saveReads();
+  return true;
 }
 async function notify(message) {
   await Promise.all([...subs.values()].map(async v => {
@@ -183,7 +204,7 @@ function saveReads() {
   readTimer = setTimeout(() => {
     readTimer = null;
     store(async () => {
-      const rich = { paragraph: { rich_text: chunks(JSON.stringify({ reads, readTimes, usage })) } };
+      const rich = { paragraph: { rich_text: chunks(JSON.stringify({ reads, readTimes, usage, lastId })) } };
       readPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: READS } }] } } })).id;
       if (readBlock) await notion('PATCH', `blocks/${readBlock}`, rich);
       else readBlock = (await notion('PATCH', `blocks/${readPage}/children`, { children: [paragraph(rich.paragraph.rich_text)] })).results[0].id;
@@ -322,6 +343,15 @@ const server = http.createServer((req, res) => {
       try { j = JSON.parse(body); } catch { return send(400, '{}'); }
       const made = await createRoom(j?.title, j?.topic);
       return made ? send(200, JSON.stringify({ id: made.id })) : send(400, '{}');
+    }
+    if (path === `/${KEY}/rooms/delete` && req.method === 'POST') {
+      let key = '';
+      try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
+      // 삭제는 비밀번호로 확인된 대표만 할 수 있습니다.
+      if (!isBoss(key)) return send(403, '{}');
+      if (!q.get('room') || !room) return send(404, '{}');
+      if (room.id === 1) return send(400, '{}');
+      return await deleteRoom(room) ? send(200, '{}') : send(500, '{}');
     }
     if (path === `/${KEY}/messages`) {
       if (!room) return send(404, '{}');
