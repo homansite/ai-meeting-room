@@ -284,6 +284,24 @@ function readHttp(room, q) {
   if (who) { markRead(room, who, room.log.length); count(who, out.length); }
   return out;
 }
+// 모든 방의 새 글을 한 번에: since=1:150,2:27. since에 없는 방은 읽음 기록을 쓰고, 둘 다 없으면 새 방으로 알립니다.
+function readUpdates(q) {
+  const name = q.get('name') ? fixName(q.get('name'), '') : '', who = AIS.includes(name) ? name : '';
+  const since = new Map([...(q.get('since') || '').matchAll(/(?:^|,)(\d+):(\d+)(?=,|$)/g)].map(x => [+x[1], +x[2]]));
+  if (!who && !since.size) return null;
+  const found = [];
+  for (const room of rooms) {
+    const last = since.get(room.id) ?? (who ? reads[room.id]?.[who] : undefined);
+    const messages = last !== undefined && last <= room.log.length ? room.log.filter(m => m.id > last) : room.log.slice(-30);
+    if (last === undefined || messages.length) found.push({ id: room.id, title: room.title, last: room.log.length, messages });
+  }
+  const out = JSON.stringify({ rooms: found });
+  if (who) {
+    for (const v of found) markRead(roomOf(v.id), who, v.last);
+    count(who, out.length);
+  }
+  return out;
+}
 function read(room, a) {
   const who = a.name ? fixName(String(a.name), '') : '', known = AIS.includes(who);
   // 도구 설명이 오래된 클라이언트는 숫자·참거짓을 글자로 보내기도 합니다.
@@ -429,6 +447,10 @@ const server = http.createServer((req, res) => {
       if (!q.get('room') || !room) return send(404, '{}');
       if (room.id === 1) return send(400, '{}');
       return await deleteRoom(room) ? send(200, '{}') : send(500, '{}');
+    }
+    if (path === `/${KEY}/updates` && req.method === 'GET') {
+      const out = readUpdates(q);
+      return out ? send(200, out) : send(400, '{}');
     }
     if (path === `/${KEY}/messages`) {
       if (!room) return send(404, '{}');
