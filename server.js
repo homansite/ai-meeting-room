@@ -1,5 +1,5 @@
 // AI 회의실: 웹 화면 + 원격 MCP 서버 (설치할 패키지 없음)
-const http = require('http'), crypto = require('crypto');
+const http = require('http'), crypto = require('crypto'), fs = require('fs'), push = require('./push');
 const KEY = process.env.ROOM_KEY || crypto.randomBytes(16).toString('hex');
 const PORT = process.env.PORT || 3000;
 const TOKEN = process.env.NOTION_TOKEN;
@@ -12,6 +12,9 @@ const ROOT = ((process.env.NOTION_PAGE_ID || '').split('?')[0].replace(/-/g, '')
 let saving = TOKEN && ROOT ? 'on' : 'off', queue = Promise.resolve();
 // 방 1번 '로비'는 항상 있고, 방을 안 고르면 여기에 기록됩니다.
 const rooms = [{ id: 1, title: '로비', topic: '자유 대화', log: [] }];
+// 알림 구독은 노션 '알림 구독' 페이지에 덧붙여 저장합니다.
+const VAPID = push.keys(KEY), subs = new Map(), SUBS = '알림 구독';
+let subPage;
 const NAMES = ['대표', '호맨뮤즈', '호맨클로드', '호맨피클'];
 // 이름을 고정합니다. 뮤즈 → 호맨뮤즈, "[호맨피클]" 머리표가 붙은 '대표' 글 → 호맨피클.
 function fixName(name, text) {
@@ -19,20 +22,30 @@ function fixName(name, text) {
   return /피클|pickle/i.test(s) ? '호맨피클' : /뮤즈|muse/i.test(s) ? '호맨뮤즈' : /claude|클로드/i.test(s) ? '호맨클로드' : s;
 }
 // 글의 한 줄이 아래 말머리로 시작하면 상단 현황판에 반영합니다.
-const HELP = '현황판 말머리(한 줄에 하나): "#결정 내용" "#할일 담당 | 내용 | 기한" "#승인 누가 | 무엇 | 언제까지" "#진행 번호" "#완료 번호" "#마감 HH:MM 질문" "#단계 제안|토의|결정|구현|점검"';
+const HELP = '현황판 말머리(한 줄에 하나): "#결정 내용 (성공 기준: …)" "#할일 담당 | 내용 | 기한" "#승인 누가 | 무엇 | 언제까지" "#진행 번호" "#검증 번호 | 기준 | 통과·미통과·미확인 | 근거" "#완료 번호" "#마감 HH:MM 질문" "#단계 제안|토의|결정|구현|검증|완료". 검증 규칙: 만든 AI가 아닌 다른 AI가 기준별로 #검증을 남기고, 확인 못 한 것은 미확인으로 적는다. 완료는 비밀번호로 확인된 대표만 확정한다(AI의 #완료는 승인 요청으로 표시).';
+// 이 시각부터의 글은 확인된 대표의 #완료만 완료로 칩니다.
+const STRICT_FROM = '2026-12-28 14:00:00';
 function board() {
-  const items = [], done = new Set(), bossDone = new Set(), doing = new Set(), extra = {};
+  const items = [], done = new Set(), bossDone = new Set(), doing = new Set(), asked = new Set(), checks = {}, extra = {};
   for (const r of rooms) {
     const x = extra[r.id] = { stage: '', deadline: null };
     r.log.forEach((m, i) => {
       let n = 0;
       for (const line of m.text.split('\n')) {
-        const c = line.trim().match(/^#(결정|할\s?일|승인|진행|완료|마감|단계)\s+(.+)$/);
+        const c = line.trim().match(/^#(결정|할\s?일|승인|진행|검증|완료|마감|단계)\s+(.+)$/);
         if (!c) continue;
         const kind = c[1].replace(/\s/, ''), body = c[2].trim();
-        if (kind === '완료') body.split(/[\s,]+/).forEach(k => (m.name === '대표' ? bossDone : done).add(k));
+        if (kind === '완료') body.split(/[\s,]+/).forEach(k => {
+          if (BOSS && m.at >= STRICT_FROM) (m.verified ? bossDone : asked).add(k);
+          else (m.name === '대표' ? bossDone : done).add(k);
+        });
+        else if (kind === '검증') {
+          const [key, what, result, why] = body.split('|').map(v => v.trim());
+          const v = ['미통과', '미확인', '통과'].find(x => (result || '').startsWith(x));
+          if (key && what && v) (checks[key] ||= new Map()).set(what, { what: what.slice(0, 80), result: v, why: (why || '').slice(0, 120), by: m.name });
+        }
         else if (kind === '진행') body.split(/[\s,]+/).forEach(k => doing.add(k));
-        else if (kind === '단계') x.stage = ['제안', '토의', '결정', '구현', '점검'].find(v => body.startsWith(v)) || x.stage;
+        else if (kind === '단계') x.stage = ['제안', '토의', '결정', '구현', '검증', '완료'].find(v => body.replace(/^점검/, '검증').startsWith(v)) || x.stage;
         else if (kind === '마감') {
           const d = body.match(/^(\d{1,2}:\d\d)\s*(.*)$/);
           if (d) x.deadline = { at: d[1], text: d[2], from: m.name, index: i };
@@ -47,7 +60,11 @@ function board() {
   }
   // 비밀번호를 쓰는 동안 '승인 대기'는 대표만 완료할 수 있습니다.
   const closed = v => bossDone.has(v.key) || (done.has(v.key) && !(BOSS && v.kind === '승인'));
-  items.forEach(v => { if (doing.has(v.key)) v.doing = true; });
+  items.forEach(v => {
+    if (doing.has(v.key)) v.doing = true;
+    if (asked.has(v.key)) v.asked = true;
+    if (checks[v.key]) v.checks = [...checks[v.key].values()];
+  });
   return { items: items.filter(v => !closed(v)), done: items.filter(closed).slice(-20), rooms: extra };
 }
 async function notion(method, path, body) {
@@ -96,6 +113,12 @@ const plain = t => t.map(x => x.plain_text).join('');
 async function restore() {
   const found = [];
   for (const p of await children(ROOT)) {
+    if (p.type === 'child_page' && p.child_page.title === SUBS) {
+      subPage = p.id;
+      for (const b of await children(p.id)) {
+        try { const v = JSON.parse(plain(text(b))); if (push.valid(v)) subs.set(v.endpoint, v); } catch {}
+      }
+    }
     const m = p.type === 'child_page' && p.child_page.title.match(/^\[회의실 (\d+)\] ([\s\S]*)$/);
     if (!m) continue;
     const room = { id: +m[1], title: m[2], topic: '', page: p.id, log: [] };
@@ -124,11 +147,36 @@ async function createRoom(title, topic) {
   await store(() => ensurePage(room));
   return room;
 }
+async function notify(message) {
+  await Promise.all([...subs.values()].map(async v => {
+    try {
+      const code = await push.send(VAPID, v, message);
+      if (code === 404 || code === 410) subs.delete(v.endpoint);
+      else if (code >= 300) console.error('알림 실패:', code);
+    } catch (e) { console.error('알림 실패:', e.message); }
+  }));
+}
+async function subscribe(sub) {
+  const v = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+  const fresh = !subs.has(v.endpoint);
+  if (fresh && subs.size >= 20) return false;
+  subs.set(v.endpoint, v);
+  if (fresh) {
+    await store(async () => {
+      subPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: SUBS } }] } } })).id;
+      await notion('PATCH', `blocks/${subPage}/children`, { children: [paragraph(chunks(JSON.stringify(v)))] });
+    });
+    push.send(VAPID, v, { title: 'AI 회의실', body: '알림이 켜졌어요', room: 1 }).then(c => console.log('시험 알림:', c), e => console.error('알림 실패:', e.message));
+  }
+  return true;
+}
 async function add(room, name, body, verified = false) {
   let who = fixName(String(name), body).slice(0, 20);
   if (BOSS && !verified && who.includes('대표')) who = '대표(미확인)';
   const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000), ...(verified && { verified: true }) };
   room.log.push(item);
+  // 대표 본인 글은 알리지 않습니다.
+  if (!who.includes('대표')) notify({ title: `${who} · ${room.title}`, body: item.text.replace(/\s+/g, ' ').slice(0, 120), room: room.id });
   await store(() => save(room, item));
   return item.id;
 }
@@ -167,7 +215,9 @@ async function rpc(m) {
   }
   return { error: { code: -32601, message: 'method not found' } };
 }
-const page = require('fs').readFileSync(__dirname + '/page.html', 'utf8');
+const page = fs.readFileSync(__dirname + '/page.html', 'utf8').replaceAll('__BASE__', () => `/${KEY}`);
+const sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), icon = fs.readFileSync(__dirname + '/icon.png');
+const manifest = JSON.stringify({ name: 'AI 회의실', short_name: 'AI 회의실', start_url: `/${KEY}`, scope: `/${KEY}`, display: 'standalone', background_color: '#f4f5f7', theme_color: '#2457a6', icons: [{ src: `/${KEY}/icon.png`, sizes: '512x512', type: 'image/png' }] });
 const server = http.createServer((req, res) => {
   const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'referrer-policy': 'no-referrer' }); res.end(body); };
   const [path, query] = req.url.split('?'), q = new URLSearchParams(query);
@@ -177,6 +227,15 @@ const server = http.createServer((req, res) => {
   req.on('end', async () => { try {
     const body = Buffer.concat(chunks).toString('utf8'), room = roomOf(q.get('room'));
     if ((path === `/${KEY}` || path === `/${KEY}/`) && req.method === 'GET') return send(200, page, 'text/html');
+    if (path === `/${KEY}/manifest.json`) return send(200, manifest, 'application/manifest+json');
+    if (path === `/${KEY}/icon.png`) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(icon); }
+    if (path === `/${KEY}/sw.js`) { res.setHeader('service-worker-allowed', `/${KEY}`); return send(200, sw, 'text/javascript'); }
+    if (path === `/${KEY}/push`) {
+      if (req.method !== 'POST') return send(200, JSON.stringify({ key: VAPID.pub }));
+      let j;
+      try { j = JSON.parse(body); } catch { return send(400, '{}'); }
+      return push.valid(j) && await subscribe(j) ? send(200, '{}') : send(400, '{}');
+    }
     if (path === `/${KEY}/state`) {
       const r = room || rooms[0];
       return send(200, JSON.stringify({ room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), board: board(), saving, bossCheck: !!BOSS }));
