@@ -228,7 +228,7 @@ const ordered=rooms=>{let o=[];try{o=JSON.parse(localStorage.getItem('roomOrder'
  box.addEventListener('contextmenu',e=>e.preventDefault())}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){disarm();dropShot();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
-async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+(!GUEST&&$('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+(!GUEST&&$('me').value==='대표'&&!document.hidden?'&seen=1':''));if(GUEST&&r.status===404){if(my!==turn)return;$('log').replaceChildren();$('doors').replaceChildren();$('topic').textContent='';$('f').hidden=true;$('err').textContent='이 초대 링크는 더 이상 쓸 수 없어요.';return}if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  $('ren').hidden=!bossCheck||$('me').value!=='대표';
  isOpen=!!(rooms.find(x=>x.id===room)||{}).open;$('vis').hidden=$('invite').hidden=$('ren').hidden;$('vis').textContent=isOpen?'🌐 공개 중':'🔒 비공개';$('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
@@ -254,7 +254,7 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
   [...box.children].forEach(p=>{const t=p.lastChild;if(opened.has(p.id))p.classList.add('open');else if(t.scrollHeight<=t.clientHeight+2)return;
    const more=el('button',opened.has(p.id)?'접기':'더 보기');more.type='button';more.className='more';more.onclick=()=>{const on=p.classList.toggle('open');on?opened.add(p.id):opened.delete(p.id);more.textContent=on?'접기':'더 보기'};p.append(more)});
   if(end)box.scrollTop=box.scrollHeight}
- if(GUEST){if(!rooms.length)$('topic').textContent='지금 공개된 회의실이 없어요.'}else{showReads(m,reads,readTimes);showUse(usage,budget)}
+ if(!GUEST){showReads(m,reads,readTimes);showUse(usage,budget)}
 }catch(e){if(my!==turn)return;$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
  timer=setTimeout(load,3000)}
 // 모바일은 현황판을 접은 채 시작하고, 마지막 선택을 기억합니다.
@@ -296,11 +296,11 @@ $('ren').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textConte
 let isOpen=false;
 const needKey=say=>{if($('pw').value.trim())return false;$('pw').focus();say('대표 비밀번호를 넣어 주세요.');return true};
 $('vis').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};if(needKey(say))return;
- const id=cur,on=!isOpen;if(on&&!confirm('"'+roomTitle+'" 방을 공개할까요?\n초대 링크를 가진 사람은 지난 글과 사진 '+count1+'개를 모두 보고 글을 남길 수 있어요.'))return;
- try{const r=await fetch(base+'/rooms/open?room='+id+'&on='+(on?1:0),{method:'POST',headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();say(on?'공개했어요. 🔗 초대 링크로 들어온 사람이 볼 수 있어요.':'비공개로 바꿨어요. 손님은 더 이상 볼 수 없어요.');load()}catch(x){say('바꾸지 못했어요. 다시 눌러주세요.')}};
+ const id=cur,on=!isOpen;if(on&&!confirm('"'+roomTitle+'" 방을 공개할까요?\n이 방의 초대 링크를 가진 사람은 지난 글과 사진 '+count1+'개를 모두 보고 글을 남길 수 있어요.'))return;
+ try{const r=await fetch(base+'/rooms/open?room='+id+'&on='+(on?1:0),{method:'POST',headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();say(on?'공개했어요. 🔗 초대 링크를 눌러 이 방의 링크를 보내세요.':'비공개로 바꿨어요. 보냈던 링크는 이제 쓸 수 없어요.');load()}catch(x){say('바꾸지 못했어요. 다시 눌러주세요.')}};
 $('invite').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};if(needKey(say))return;
- try{const r=await fetch(base+'/invite',{headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;const url=location.origin+(await r.json()).path;storeKey();
-  try{await navigator.clipboard.writeText(url);say('초대 링크를 복사했어요. 공개한 방만 보여요.')}catch(x){prompt('아래 초대 링크를 복사하세요',url)}}catch(x){say('링크를 가져오지 못했어요. 다시 눌러주세요.')}};
+ try{const r=await fetch(base+'/invite?room='+cur,{headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(r.status===409)return say('먼저 🔒 비공개 버튼을 눌러 이 방을 공개해 주세요.');if(!r.ok)throw 0;const url=location.origin+(await r.json()).path;storeKey();
+  try{await navigator.clipboard.writeText(url);say('"'+roomTitle+'" 방의 초대 링크를 복사했어요. 이 방만 보여요.')}catch(x){prompt('아래 초대 링크를 복사하세요',url)}}catch(x){say('링크를 가져오지 못했어요. 다시 눌러주세요.')}};
 // 사진은 긴 변 1280px JPEG로 줄여서 보냅니다.
 let photo=null;
 function dropShot(){photo=null;$('shot').hidden=true;$('file').value='';if($('shotimg').src)URL.revokeObjectURL($('shotimg').src);$('shotimg').removeAttribute('src')}

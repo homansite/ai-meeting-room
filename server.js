@@ -11,10 +11,11 @@ const isBoss = v => !!BOSS && crypto.timingSafeEqual(sha(v), sha(BOSS));
 // 페이지 ID 또는 페이지 링크 전체를 넣어도 됩니다.
 const ROOT = ((process.env.NOTION_PAGE_ID || '').split('?')[0].replace(/-/g, '').match(/[0-9a-f]{32}/i) || [])[0];
 let saving = TOKEN && ROOT ? 'on' : 'off', queue = Promise.resolve();
-// 손님(초대 링크): 대표가 '공개'로 켠 방만 보고 글을 남길 수 있습니다. 링크는 룸키와 대표 비밀번호에서 만들어, 비밀번호를 바꾸면 예전 링크가 끊깁니다.
-const GUEST = BOSS ? crypto.createHmac('sha256', KEY).update('guest|' + BOSS).digest('base64url').slice(0, 24) : '';
+// 손님(초대 링크): 공개한 방마다 링크가 따로 있고, 그 링크로는 그 방 하나만 보고 글을 남길 수 있습니다.
+// 링크는 룸키·대표 비밀번호·방마다 새로 뽑은 값에서 만들어, 비공개로 바꾸거나 비밀번호를 바꾸면 예전 링크가 끊깁니다.
+const guestToken = room => crypto.createHmac('sha256', KEY).update('guest|' + BOSS + '|' + room.guest).digest('base64url').slice(0, 24);
 const isGuest = m => m.name.startsWith('손님');
-// 공개한 방 번호는 노션 '공개 설정' 페이지에 저장합니다. 못 읽으면 모두 비공개입니다.
+// 공개한 방과 링크용 값은 노션 '공개 설정' 페이지에 저장합니다. 못 읽으면 모두 비공개입니다.
 const OPEN = '공개 설정';
 let openPage, openBlock, guestPosts = [];
 // 방 1번 '로비'는 항상 있고, 방을 안 고르면 여기에 기록됩니다.
@@ -125,7 +126,7 @@ const plain = t => t.map(x => x.plain_text).join('');
 // 모든 방의 모든 글을 되살립니다.
 async function restore() {
   const found = [];
-  let opened = [];
+  let opened = {};
   for (const p of await children(ROOT)) {
     if (p.type === 'child_page' && p.child_page.title === SUBS) {
       subPage = p.id;
@@ -141,7 +142,7 @@ async function restore() {
     if (p.type === 'child_page' && p.child_page.title === OPEN) {
       openPage = p.id;
       const b = (await children(p.id)).find(b => text(b).length);
-      if (b) { openBlock = b.id; try { opened = JSON.parse(plain(text(b))).map(Number); } catch {} }
+      if (b) { openBlock = b.id; try { const v = JSON.parse(plain(text(b))); if (!Array.isArray(v)) opened = v; } catch {} }
     }
     const m = p.type === 'child_page' && p.child_page.title.match(/^\[회의실 (\d+)\] ([\s\S]*)$/);
     if (!m) continue;
@@ -160,10 +161,10 @@ async function restore() {
     if (i < 0) rooms.push(room); else rooms[i] = room;
   }
   rooms.sort((a, b) => a.id - b.id);
-  for (const room of rooms) room.open = opened.includes(room.id);
+  for (const room of rooms) if (typeof opened[room.id] === 'string') room.guest = opened[room.id];
 }
 const roomOf = id => id === undefined || id === null || id === '' ? rooms[0] : rooms.find(r => r.id === Number(id));
-const roomList = () => rooms.map(r => ({ id: r.id, title: r.title, topic: r.topic, count: r.log.length, open: !!r.open }));
+const roomList = () => rooms.map(r => ({ id: r.id, title: r.title, topic: r.topic, count: r.log.length, open: !!r.guest }));
 async function createRoom(title, topic) {
   title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!title || rooms.length >= 200) return null;
@@ -190,17 +191,17 @@ async function renameRoom(room, title) {
 }
 // 공개 여부는 바로 저장하고, 저장에 실패하면 원래대로 돌립니다.
 async function saveOpen() {
-  const rich = { paragraph: { rich_text: chunks(JSON.stringify(rooms.filter(r => r.open).map(r => r.id))) } };
+  const rich = { paragraph: { rich_text: chunks(JSON.stringify(Object.fromEntries(rooms.filter(r => r.guest).map(r => [r.id, r.guest])))) } };
   openPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: OPEN } }] } } })).id;
   if (openBlock) await notion('PATCH', `blocks/${openBlock}`, rich);
   else openBlock = (await notion('PATCH', `blocks/${openPage}/children`, { children: [paragraph(rich.paragraph.rich_text)] })).results[0].id;
 }
 async function setOpen(room, on) {
-  const old = !!room.open;
-  room.open = on;
+  const old = room.guest;
+  room.guest = on ? old || crypto.randomBytes(12).toString('hex') : undefined;
   let ok = !(TOKEN && ROOT);
   await store(async () => { await saveOpen(); ok = true; });
-  if (!ok) room.open = old;
+  if (!ok) room.guest = old;
   return ok;
 }
 // 방 삭제: 노션 페이지는 휴지통으로 보내므로 노션에서 복원할 수 있습니다. 1번 방은 지우지 않습니다.
@@ -216,7 +217,7 @@ async function deleteRoom(room) {
     ok = true;
   });
   if (!ok) { rooms.push(room); rooms.sort((a, b) => a.id - b.id); return false; }
-  if (room.open) await store(saveOpen);
+  if (room.guest) await store(saveOpen);
   delete reads[room.id]; delete readTimes[room.id];
   saveReads();
   return true;
@@ -484,33 +485,31 @@ function guestName(nick) {
   nick = String(nick || '').replace(/[^0-9A-Za-z가-힣 ]/g, '').trim().slice(0, 10);
   return nick && !/대표|호맨|뮤즈|피클|클로드|claude|muse|pickle/i.test(nick.replace(/ /g, '')) ? `손님(${nick})` : '손님';
 }
-const guestPage = page.replaceAll(`/${KEY}`, `/${GUEST}`).replace('<body>', '<body class="guest">');
+const guestPage = token => page.replaceAll(`/${KEY}`, `/${token}`).replace('<body>', '<body class="guest">');
 // 손님 주소에서는 아래에 적은 것만 됩니다. 나머지는 모두 404입니다.
-async function guest(req, res, send, sub, q, body) {
-  const open = rooms.filter(r => r.open), asked = open.find(r => r.id === Number(q.get('room')));
-  if (req.method === 'GET' && (sub === '' || sub === '/')) return send(200, guestPage, 'text/html');
+// 손님에게는 실제 방 번호를 알려 주지 않고 늘 1번으로 보여 줍니다. 요청의 room 값은 보지 않습니다.
+async function guest(req, res, send, room, token, sub, q, body) {
+  if (req.method === 'GET' && (sub === '' || sub === '/')) return send(200, guestPage(token), 'text/html');
   if (req.method === 'GET' && sub === '/icon.png') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(icon); }
   if (req.method === 'GET' && sub === '/state') {
-    const r = asked || open[0];
-    return send(200, JSON.stringify({ room: r ? r.id : 0, rooms: open.map(x => ({ id: x.id, title: x.title, topic: x.topic, count: x.log.length })), messages: r ? r.log : [], status: {}, active: {}, now: kst(), board: { items: [], done: [], rooms: {} }, saving: '', bossCheck: false, reads: {}, readTimes: {}, usage: {}, budget: BUDGET }));
+    return send(200, JSON.stringify({ room: 1, rooms: [{ id: 1, title: room.title, topic: room.topic, count: room.log.length }], messages: room.log, status: {}, active: {}, now: kst(), board: { items: [], done: [], rooms: {} }, saving: '', bossCheck: false, reads: {}, readTimes: {}, usage: {}, budget: BUDGET }));
   }
   if (req.method === 'GET' && sub === '/photo') {
     const id = String(q.get('id'));
     // 손님 글에 적은 표시로는 사진을 열 수 없습니다.
-    const data = open.some(r => r.log.some(m => !isGuest(m) && m.text.includes(`[[사진:${id}]]`))) && await loadPhoto(id);
+    const data = room.log.some(m => !isGuest(m) && m.text.includes(`[[사진:${id}]]`)) && await loadPhoto(id);
     if (!data) return send(404, '{}');
     res.writeHead(200, { 'content-type': mime(data), 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
     return res.end(data);
   }
   if (req.method === 'POST' && sub === '/messages') {
-    if (!asked) return send(404, '{}');
     const text = body.replaceAll('[[', '[').trim().slice(0, 2000);
     if (!text) return send(400, '{}');
     const now = Date.now();
     guestPosts = guestPosts.filter(t => now - t < 60000);
     if (guestPosts.length >= 10) return send(429, '{}');
     guestPosts.push(now);
-    await add(asked, guestName(q.get('nick')), text, false, true);
+    await add(room, guestName(q.get('nick')), text, false, true);
     return send(200, '{}');
   }
   return send(404, '{}');
@@ -524,7 +523,9 @@ const server = http.createServer((req, res) => {
   req.on('data', d => { chunks.push(d); size += d.length; if (size > limit) req.destroy(); });
   req.on('end', async () => { try {
     const body = Buffer.concat(chunks).toString('utf8'), room = roomOf(q.get('room'));
-    if (GUEST && (path === `/${GUEST}` || path.startsWith(`/${GUEST}/`))) return await guest(req, res, send, path.slice(GUEST.length + 1), q, body);
+    const [, token, sub = ''] = path.match(/^\/([\w-]{24})(\/.*)?$/) || [];
+    const invited = BOSS && token && token !== KEY && rooms.find(r => r.guest && guestToken(r) === token);
+    if (invited) return await guest(req, res, send, invited, token, sub, q, body);
     if ((path === `/${KEY}` || path === `/${KEY}/`) && req.method === 'GET') return send(200, page, 'text/html');
     if (path === `/${KEY}/manifest.json`) return send(200, manifest, 'application/manifest+json');
     if (path === `/${KEY}/icon.png`) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(icon); }
@@ -583,8 +584,8 @@ const server = http.createServer((req, res) => {
       try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
       // 공개 설정과 초대 링크는 비밀번호로 확인된 대표만 다룹니다.
       if (!isBoss(key)) return send(403, '{}');
-      if (path === `/${KEY}/invite`) return send(200, JSON.stringify({ path: `/${GUEST}` }));
       if (!q.get('room') || !room) return send(404, '{}');
+      if (path === `/${KEY}/invite`) return room.guest ? send(200, JSON.stringify({ path: `/${guestToken(room)}` })) : send(409, '{}');
       return await setOpen(room, q.get('on') === '1') ? send(200, '{}') : send(500, '{}');
     }
     if (path === `/${KEY}/updates` && req.method === 'GET') {
