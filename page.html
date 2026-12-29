@@ -34,12 +34,11 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 #mic[aria-pressed=true]{background:#b42318;border-color:#b42318}
 @media(max-width:760px){body{display:flex;flex-direction:column}#chat{flex:1}#side{flex:none;max-height:45%;border-left:0;border-bottom:1px solid #dde1e7}#doors{order:9;flex:1 0 100%}#top h1{margin-right:auto}textarea{flex-basis:100%}#mic,#f>button:last-child{flex:1;min-height:38px}}
 #shot{flex:1 0 100%;display:flex;gap:8px;align-items:center}#shot[hidden]{display:none}#shot img{max-height:96px;max-width:60%;border:1px solid #c5ccd6;border-radius:6px}#pic{flex:0 0 auto;min-width:44px;min-height:38px}.m img{display:block;max-width:min(320px,100%);max-height:240px;border:1px solid #c5ccd6;border-radius:6px;margin:4px 0;cursor:zoom-in}#zoom{position:fixed;inset:0;background:#000d;z-index:20;display:flex;align-items:center;justify-content:center;cursor:zoom-out}#zoom[hidden]{display:none}#zoom img{max-width:96vw;max-height:92vh}
-#copy{flex:0 0 auto;min-height:38px}
 </style></head><body>
 <header id="top"><h1>AI 회의실</h1><small id="sv"></small><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">+ 새 회의실</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button></header>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
 <details id="side" open><summary>요약 보기</summary><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><h2>AI 읽기량 (오늘)</h2><div id="use"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div><div id="pick" hidden></div></details></details>
-<main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><div id="shot" hidden><img id="shotimg" alt="보낼 사진"><button type="button" id="shotx">사진 빼기</button></div><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="pic" aria-label="사진 첨부">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="copy">📋 대화 복사</button><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
+<main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><div id="shot" hidden><img id="shotimg" alt="보낼 사진"><button type="button" id="shotx">사진 빼기</button></div><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="pic" aria-label="사진 첨부">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
 <div id="zoom" hidden><img alt="첨부 사진 크게 보기"></div><div id="map" hidden><button type="button" id="mapx" aria-label="사무실 닫기">✕</button><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div>
 <script>
 const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
@@ -47,11 +46,10 @@ const A=[
  {id:'boss',n:'대표',hair:'#5b3216',top:'#b8392f',desk:[92,100],rest:[138,150],color:'#a1220f'},
  {id:'claude',n:'호맨클로드',hair:'#2a2633',top:'#2f66ad',desk:[228,100],rest:[182,150],color:'#1d4f91'},
  {id:'muse',n:'호맨뮤즈',hair:'#c9557f',top:'#7d4db0',desk:[92,166],rest:[136,196],color:'#6d2f9c'},
- {id:'pickle',n:'호맨피클',hair:'#3d7a34',top:'#d99a22',desk:[228,166],rest:[184,196],color:'#2f6b28'},
- {id:'gemini',n:'호맨제미나이',hair:'#1f7f9e',top:'#3b6fd4',desk:[160,134],rest:[160,196],color:'#0b6e99'}];
+ {id:'pickle',n:'호맨피클',hair:'#3d7a34',top:'#d99a22',desk:[228,166],rest:[184,196],color:'#2f6b28'}];
 A.forEach((a,i)=>{Object.assign(a,{x:a.desk[0],y:a.desk[1]+30,say:'',until:0,work:'',seed:i*1.7});const d=document.createElement('div');a.el=d;$('who').append(d)});
 const PHOTO=/\[\[사진:([0-9a-f-]{32,36})\]\]/g,clean=s=>s.replace(PHOTO,'📷 사진');
-const who=m=>{const s=m.name+' '+(m.text.match(/^\[[^\]]*\]/)||[''])[0];return A[/제미나이|gemini/i.test(m.name)?4:/피클|pickle/i.test(s)?3:/뮤즈|muse/i.test(s)?2:/claude|클로드/i.test(s)?1:/대표/.test(s)?0:-1]};
+const who=m=>{const s=m.name+' '+(m.text.match(/^\[[^\]]*\]/)||[''])[0];return A[/피클|pickle/i.test(s)?3:/뮤즈|muse/i.test(s)?2:/claude|클로드/i.test(s)?1:/대표/.test(s)?0:-1]};
 const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
 // 바닥과 벽은 한 번만 그려 두고 다시 씁니다.
 const off=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
@@ -94,13 +92,12 @@ const HEAD={
  claude:['....................','.......lllhhh.......','.....llhhhhhhhh.....','....lhhhhhhhhhhh....','...lhhhhhhhhhhhhh...','...hhhhhhhhhhhhhh...','...hhhhhhhhssshhh...','...hhhhhsssssssshh..'],
  muse:['....................','..gg...llhhh...gg...','..hgg.lhhhhhh.gghh..','.hhhhlhhhhhhhhhhhhh.','.hhhlhhhhhhhhhhhhhh.','hhhhhhhhhhhhhhhhhhhh','hhhhhhhshhhhshhhhhhh','hhh.hssssssssssh.hhh'],
  pickle:['.........ll.........','........lhhl........','......llhhhhhh......','....llhhhhhhhhhh....','...lhhhhhhhhhhhhh...','..ehhhhhhhhhhhhhhe..','..sshhsssshhsssshs..','..sshsssssssssshss..']};
-HEAD.gemini=HEAD.claude;
 const FACE=['...hssssssssssssh...','...hsweesssseewsh...','...hsweesssseewsh...','....scsssmmsssc.....','.....ssssssssss.....'];
-const TAIL={boss:['','','','',''],claude:['','','','',''],gemini:['','','','',''],muse:['hh................hh','hh................hh','lhh..............hhl','.hh..............hh.','..h..............h..'],pickle:['','','','','']};
+const TAIL={boss:['','','','',''],claude:['','','','',''],muse:['hh................hh','hh................hh','lhh..............hhl','.hh..............hh.','..h..............h..'],pickle:['','','','','']};
 const BODY=['......wttttttw......','....tttwtggtwttt....','...tt.ttttttttt.tt..','...tT.TtttttttT.Tt..','...ss.ggggrgggg.ss..','......tttttttt......'];
 const LEGS=[['......pppPPppp......','......ppp..ppp......','......bbb..bbb......','.....bbbb..bbbb.....'],['......pppPPppp......','.....ppp....ppp.....','.....bbb.....bbb....','....bbbb......bbbb..']];
 const SKIRT=['....TtttttttttttT...','...tttgtttttgtttt...'];
-const PAL={gemini:{h:'#1f7f9e',l:'#6fd0e8',t:'#3b6fd4',T:'#274a92',p:'#3a3a5a'},boss:{h:'#7a431c',l:'#b8742e',t:'#c0392b',T:'#8a241c',p:'#3d2a5c'},claude:{h:'#2b2b46',l:'#55598a',t:'#2f66ad',T:'#1f4476',p:'#4a3a2a'},muse:{h:'#d8629a',l:'#f59cc4',t:'#7d4db0',T:'#56307e',p:'#f2c49a'},pickle:{h:'#3f8a3a',l:'#7ac25a',t:'#d99a22',T:'#9c6a10',p:'#5a3d22'}};
+const PAL={boss:{h:'#7a431c',l:'#b8742e',t:'#c0392b',T:'#8a241c',p:'#3d2a5c'},claude:{h:'#2b2b46',l:'#55598a',t:'#2f66ad',T:'#1f4476',p:'#4a3a2a'},muse:{h:'#d8629a',l:'#f59cc4',t:'#7d4db0',T:'#56307e',p:'#f2c49a'},pickle:{h:'#3f8a3a',l:'#7ac25a',t:'#d99a22',T:'#9c6a10',p:'#5a3d22'}};
 const COMMON={o:'#1d0e08',s:'#fbd3a8',e:'#2a2140',w:'#ffffff',c:'#f08a80',m:'#b0503c',g:'#f2c94c',r:'#d94a4a',P:'#2a1d18',b:'#6b3a1a'};
 const cache={};
 function sprite(id,leg){const k=id+leg;if(cache[k])return cache[k];
@@ -283,11 +280,6 @@ async function takeShot(f){const fail=()=>{hold=Date.now()+8000;$('err').textCon
   for(let i=0;i<4;i++){const k=Math.min(1,side/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
    blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));if(blob.size<700000)break;side*=.75;q=.75}
   dropShot();photo=blob;$('shotimg').src=URL.createObjectURL(blob);$('shot').hidden=false}catch(e){fail()}finally{URL.revokeObjectURL(url)}}
-// 제미나이 앱 등 다른 곳에 붙여넣을 수 있게 이 방의 최근 글 30개를 글자로 복사합니다.
-$('copy').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};
- const get=fetch(base+'/state?room='+cur).then(r=>r.json()).then(j=>new Blob(['AI 회의실 '+roomTitle+' 최근 대화\n\n'+j.messages.slice(-30).map(m=>'['+m.name+' '+m.at.slice(5,16)+'] '+clean(m.text)).join('\n\n')],{type:'text/plain'}));
- // 아이폰은 누른 즉시 write를 불러야 복사를 허용합니다.
- try{await navigator.clipboard.write([new ClipboardItem({'text/plain':get})]);say('최근 글 30개를 복사했어요. 제미나이 앱에 붙여넣어 주세요.')}catch(e){say('복사하지 못했어요. 다시 눌러주세요.')}};
 $('pic').onclick=()=>$('file').click();$('file').onchange=()=>{const f=$('file').files[0];if(f)takeShot(f)};$('shotx').onclick=dropShot;
 addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f){e.preventDefault();takeShot(f)}});
 $('chat').ondragover=e=>e.preventDefault();$('chat').ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)takeShot(f)};
