@@ -13,7 +13,7 @@ select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px so
 #chat{grid-column:1;grid-row:3;display:flex;flex-direction:column;min-height:0;min-width:0}
 #topic{padding:6px 12px;font-size:13px;color:#6b7280;border-bottom:1px solid #dde1e7;overflow-wrap:anywhere}
 #log{flex:1;min-height:0;overflow-y:auto;padding:8px 12px}
-.m{background:#fff;border:1px solid #dde1e7;border-radius:8px;padding:6px 10px;margin-bottom:6px;overflow-wrap:anywhere}.m b{display:block;font-size:13px}.tx{white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.m.open .tx{display:block}.tx a{color:#2457a6;text-decoration:underline}.more{background:none;border:0;color:#2457a6;padding:0;font-size:13px}.m.hit{background:#fff6d1;border-color:#c98a00}
+.m{background:#fff;border:1px solid #dde1e7;border-radius:8px;padding:6px 10px;margin-bottom:6px;overflow-wrap:anywhere}.m b{display:block;font-size:13px}.av{display:inline-block;width:28px;height:28px;margin-right:6px;vertical-align:middle;border-radius:50%;background:#eef0f3 no-repeat center;background-size:contain;image-rendering:pixelated;text-align:center;line-height:28px;font-size:13px;color:#4b5563}.tx{white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.m.open .tx{display:block}.tx a{color:#2457a6;text-decoration:underline}.more{background:none;border:0;color:#2457a6;padding:0;font-size:13px}.m.hit{background:#fff6d1;border-color:#c98a00}
 .v{margin-left:6px;padding:0 5px;border-radius:4px;background:#1f7a46;color:#fff;font-size:11px}
 .rd{font-size:11px;color:#6b7280;text-align:right}
 #use>div{padding:4px 0}#use small{display:block;color:#6b7280}#use i{display:block;height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden}#use i>i{background:#2457a6;border-radius:0}#use .hi>i{background:#c98a00}#use .max>i{background:#b42318}
@@ -150,6 +150,12 @@ $('me').onchange=()=>{cancelAuto();load()};
 const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
 // 글 속 http(s) 주소만 누를 수 있는 링크로. 주소 뒤에 붙은 문장부호와 한글은 링크에서 뺀다.
 const linked=(tag,text)=>{const e=document.createElement(tag);e.append(...text.split(/(https?:\/\/[!#-;=?-~]+)/).flatMap((s,i)=>{if(!(i%2))return[s];const url=s.replace(/(?:[.,:;!?'\]]|\)(?![^()]*\)))+$/,''),a=el('a',url);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return[a,s.slice(url.length)]}));return e};
+// 글 옆 캐릭터: 사무실 도트의 얼굴 부분. 손님·미확인 글은 흉내를 막으려고 글자로만 표시합니다.
+const faces={};
+function avatar(x,a){const s=el('span','');s.className='av';s.setAttribute('aria-hidden','true');
+ if(!a||x.name.includes('미확인')){s.textContent=x.name.includes('미확인')?'?':x.name.startsWith('손님')?'손':Array.from(x.name)[0]||'?';return s}
+ if(!faces[a.id]){const c=off(22,19);c.getContext('2d').drawImage(sprite(a.id,0),0,0,22,19,0,0,22,19);faces[a.id]='url('+c.toDataURL()+')'}
+ s.style.backgroundImage=faces[a.id];return s}
 const opened=new Set();
 function jump(id){const p=$('m'+id);if(!p)return;p.classList.add('open');p.scrollIntoView({block:'center',behavior:'smooth'});p.classList.add('hit');setTimeout(()=>p.classList.remove('hit'),2500)}
 // 근거 글 번호: 누르면 그 글로 이동 (다른 방이면 방부터 옮김)
@@ -249,7 +255,7 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
  if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=clean(x.text).replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});
  seen=max;const k=m.length+':'+max;
  if(k!==sig){sig=k;const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60||!box.children.length;
-  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=(a&&!x.name.includes('미확인')?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';p.id='m'+x.id;if(x.verified){const v=el('span','✔ 대표 확인');v.className='v';b.append(v)}const t=linked('div',x.text.replace(PHOTO,'').replace(x.name.startsWith('손님')?/^$/:/^\[호맨피클\]\s*/,'').trim());t.className='tx';const pics=[...x.text.matchAll(PHOTO)].map(v=>{const i=document.createElement('img');i.src=base+'/photo?id='+v[1];i.alt='첨부 사진';i.loading='lazy';i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};i.onload=()=>{if(end)box.scrollTop=box.scrollHeight};i.onerror=()=>i.replaceWith(el('small','📷 사진을 불러오지 못했어요'));return i});p.append(b,...pics,t);return p}));
+  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=(a&&!x.name.includes('미확인')?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';b.prepend(avatar(x,a));p.id='m'+x.id;if(x.verified){const v=el('span','✔ 대표 확인');v.className='v';b.append(v)}const t=linked('div',x.text.replace(PHOTO,'').replace(x.name.startsWith('손님')?/^$/:/^\[호맨피클\]\s*/,'').trim());t.className='tx';const pics=[...x.text.matchAll(PHOTO)].map(v=>{const i=document.createElement('img');i.src=base+'/photo?id='+v[1];i.alt='첨부 사진';i.loading='lazy';i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};i.onload=()=>{if(end)box.scrollTop=box.scrollHeight};i.onerror=()=>i.replaceWith(el('small','📷 사진을 불러오지 못했어요'));return i});p.append(b,...pics,t);return p}));
   // 긴 글은 4줄만 보여주고 '더 보기'로 펼친다
   [...box.children].forEach(p=>{const t=p.lastChild;if(opened.has(p.id))p.classList.add('open');else if(t.scrollHeight<=t.clientHeight+2)return;
    const more=el('button',opened.has(p.id)?'접기':'더 보기');more.type='button';more.className='more';more.onclick=()=>{const on=p.classList.toggle('open');on?opened.add(p.id):opened.delete(p.id);more.textContent=on?'접기':'더 보기'};p.append(more)});
