@@ -4,6 +4,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f5f7;color:#1f2933;font:15px/1.5 'Gowun Dodum',system-ui,sans-serif;height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto auto minmax(0,1fr)}
 [hidden]{display:none!important}
+body.guest{grid-template-columns:minmax(0,1fr)}body.guest :is(#side,#add,#bell,#mapbtn,#me,#pic,#wake,#sv){display:none!important}#nick{flex:0 0 120px}
 button{font:inherit;background:#2457a6;color:#fff;border:1px solid #2457a6;border-radius:6px;padding:4px 14px;cursor:pointer;white-space:nowrap}
 select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px solid #c5ccd6;border-radius:6px;min-width:0;color:inherit}
 #top{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde1e7;min-width:0}#top h1{margin:0;font-size:16px}#top small{color:#6b7280}
@@ -35,13 +36,14 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 @media(max-width:760px){body{display:flex;flex-direction:column}#chat{flex:1}#side{flex:none;max-height:45%;border-left:0;border-bottom:1px solid #dde1e7}#doors{order:9;flex:1 0 100%}#top h1{margin-right:auto}textarea{flex-basis:100%}#mic,#f>button:last-child{flex:1;min-height:38px}}
 #shot{flex:1 0 100%;display:flex;gap:8px;align-items:center}#shot[hidden]{display:none}#shot img{max-height:96px;max-width:60%;border:1px solid #c5ccd6;border-radius:6px}#pic{flex:0 0 auto;min-width:44px;min-height:38px}.m img{display:block;max-width:min(320px,100%);max-height:240px;border:1px solid #c5ccd6;border-radius:6px;margin:4px 0;cursor:zoom-in}#zoom{position:fixed;inset:0;background:#000d;z-index:20;display:flex;align-items:center;justify-content:center;cursor:zoom-out}#zoom[hidden]{display:none}#zoom img{max-width:96vw;max-height:92vh}
 </style></head><body>
-<header id="top"><h1>AI 회의실</h1><small id="sv"></small><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">+ 새 회의실</button><button type="button" id="ren" hidden>✏️ 이름 변경</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button></header>
+<header id="top"><h1>AI 회의실</h1><small id="sv"></small><div id="doors" aria-label="회의실 이동"></div><button type="button" id="add">+ 새 회의실</button><button type="button" id="vis" hidden></button><button type="button" id="invite" hidden>🔗 초대 링크</button><button type="button" id="ren" hidden>✏️ 이름 변경</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button></header>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
 <details id="side" open><summary>요약 보기</summary><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><h2>AI 읽기량 (오늘)</h2><div id="use"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div><div id="pick" hidden></div></details></details>
-<main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><div id="shot" hidden><img id="shotimg" alt="보낼 사진"><button type="button" id="shotx">사진 빼기</button></div><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="pic" aria-label="사진 첨부">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
+<main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><input id="nick" maxlength="10" placeholder="내 이름" aria-label="내 이름" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><div id="shot" hidden><img id="shotimg" alt="보낼 사진"><button type="button" id="shotx">사진 빼기</button></div><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="pic" aria-label="사진 첨부">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
 <div id="zoom" hidden><img alt="첨부 사진 크게 보기"></div><div id="map" hidden><button type="button" id="mapx" aria-label="사무실 닫기">✕</button><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div>
 <script>
-const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,'');
+const $=i=>document.getElementById(i),g=$('c').getContext('2d'),base=location.pathname.replace(/\/$/,''),GUEST=document.body.classList.contains('guest');
+if(GUEST){$('nick').hidden=false;try{$('nick').value=localStorage.getItem('nick')||''}catch(e){}$('nick').onchange=()=>{try{localStorage.setItem('nick',$('nick').value)}catch(e){}}}
 const A=[
  {id:'boss',n:'대표',hair:'#5b3216',top:'#b8392f',desk:[92,100],rest:[138,150],color:'#a1220f'},
  {id:'claude',n:'호맨클로드',hair:'#2a2633',top:'#2f66ad',desk:[228,100],rest:[182,150],color:'#1d4f91'},
@@ -49,7 +51,7 @@ const A=[
  {id:'pickle',n:'호맨피클',hair:'#3d7a34',top:'#d99a22',desk:[228,166],rest:[184,196],color:'#2f6b28'}];
 A.forEach((a,i)=>{Object.assign(a,{x:a.desk[0],y:a.desk[1]+30,say:'',until:0,work:'',seed:i*1.7});const d=document.createElement('div');a.el=d;$('who').append(d)});
 const PHOTO=/\[\[사진:([0-9a-f-]{32,36})\]\]/g,clean=s=>s.replace(PHOTO,'📷 사진');
-const who=m=>{const s=m.name+' '+(m.text.match(/^\[[^\]]*\]/)||[''])[0];return A[/피클|pickle/i.test(s)?3:/뮤즈|muse/i.test(s)?2:/claude|클로드/i.test(s)?1:/대표/.test(s)?0:-1]};
+const who=m=>{if(m.name.startsWith('손님'))return;const s=m.name+' '+(m.text.match(/^\[[^\]]*\]/)||[''])[0];return A[/피클|pickle/i.test(s)?3:/뮤즈|muse/i.test(s)?2:/claude|클로드/i.test(s)?1:/대표/.test(s)?0:-1]};
 const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
 // 바닥과 벽은 한 번만 그려 두고 다시 씁니다.
 const off=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
@@ -226,11 +228,12 @@ const ordered=rooms=>{let o=[];try{o=JSON.parse(localStorage.getItem('roomOrder'
  box.addEventListener('contextmenu',e=>e.preventDefault())}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){disarm();dropShot();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
-async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+(!GUEST&&$('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
- $('ren').hidden=!bossCheck||$('me').value!=='대표';$('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
+ $('ren').hidden=!bossCheck||$('me').value!=='대표';
+ isOpen=!!(rooms.find(x=>x.id===room)||{}).open;$('vis').hidden=$('invite').hidden=$('ren').hidden;$('vis').textContent=isOpen?'🌐 공개 중':'🔒 비공개';$('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
- const mine=$('me').value==='대표',unread=x=>mine&&x.id!==cur?x.unread||0:0;const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title,unread(x)])]);if(!drag&&names!==list){list=names;const left=$('doors').scrollLeft;$('doors').replaceChildren(...ordered(rooms).map(x=>{const b=el('button','🚪'+x.title),n=unread(x);b.type='button';b.dataset.id=x.id;if(n){const s=el('span',n>99?'99+':String(n));s.className='new';s.setAttribute('aria-label','안 읽은 글 '+n+'개');b.append(s)}b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>{if(Date.now()>noClick)go(x.id)};return b}));$('doors').scrollLeft=left}
+ const mine=!GUEST&&$('me').value==='대표',unread=x=>mine&&x.id!==cur?x.unread||0:0;const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title,unread(x)])]);if(!drag&&names!==list){list=names;const left=$('doors').scrollLeft;$('doors').replaceChildren(...ordered(rooms).map(x=>{const b=el('button','🚪'+x.title),n=unread(x);b.type='button';b.dataset.id=x.id;if(n){const s=el('span',n>99?'99+':String(n));s.className='new';s.setAttribute('aria-label','안 읽은 글 '+n+'개');b.append(s)}b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>{if(Date.now()>noClick)go(x.id)};return b}));$('doors').scrollLeft=left}
  roomTitle=(rooms.find(x=>x.id===cur)||{}).title||'';titles=Object.fromEntries(rooms.map(x=>[x.id,x.title]));$('topic').textContent='🚪'+((rooms.find(x=>x.id===cur)||{}).title||'')+' · 주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
  showBoard(board,room);
  A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();
@@ -246,12 +249,12 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
  if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=clean(x.text).replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});
  seen=max;const k=m.length+':'+max;
  if(k!==sig){sig=k;const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60||!box.children.length;
-  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=(a&&!x.name.includes('미확인')?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';p.id='m'+x.id;if(x.verified){const v=el('span','✔ 대표 확인');v.className='v';b.append(v)}const t=linked('div',x.text.replace(PHOTO,'').replace(/^\[호맨피클\]\s*/,'').trim());t.className='tx';const pics=[...x.text.matchAll(PHOTO)].map(v=>{const i=document.createElement('img');i.src=base+'/photo?id='+v[1];i.alt='첨부 사진';i.loading='lazy';i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};i.onload=()=>{if(end)box.scrollTop=box.scrollHeight};i.onerror=()=>i.replaceWith(el('small','📷 사진을 불러오지 못했어요'));return i});p.append(b,...pics,t);return p}));
+  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className='m';b.textContent=(a&&!x.name.includes('미확인')?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';p.id='m'+x.id;if(x.verified){const v=el('span','✔ 대표 확인');v.className='v';b.append(v)}const t=linked('div',x.text.replace(PHOTO,'').replace(x.name.startsWith('손님')?/^$/:/^\[호맨피클\]\s*/,'').trim());t.className='tx';const pics=[...x.text.matchAll(PHOTO)].map(v=>{const i=document.createElement('img');i.src=base+'/photo?id='+v[1];i.alt='첨부 사진';i.loading='lazy';i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};i.onload=()=>{if(end)box.scrollTop=box.scrollHeight};i.onerror=()=>i.replaceWith(el('small','📷 사진을 불러오지 못했어요'));return i});p.append(b,...pics,t);return p}));
   // 긴 글은 4줄만 보여주고 '더 보기'로 펼친다
   [...box.children].forEach(p=>{const t=p.lastChild;if(opened.has(p.id))p.classList.add('open');else if(t.scrollHeight<=t.clientHeight+2)return;
    const more=el('button',opened.has(p.id)?'접기':'더 보기');more.type='button';more.className='more';more.onclick=()=>{const on=p.classList.toggle('open');on?opened.add(p.id):opened.delete(p.id);more.textContent=on?'접기':'더 보기'};p.append(more)});
   if(end)box.scrollTop=box.scrollHeight}
- showReads(m,reads,readTimes);showUse(usage,budget);
+ if(GUEST){if(!rooms.length)$('topic').textContent='지금 공개된 회의실이 없어요.'}else{showReads(m,reads,readTimes);showUse(usage,budget)}
 }catch(e){if(my!==turn)return;$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
  timer=setTimeout(load,3000)}
 // 모바일은 현황판을 접은 채 시작하고, 마지막 선택을 기억합니다.
@@ -262,7 +265,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('map').hidden)showMap(fal
 $('sum').onclick=()=>setTimeout(()=>{try{localStorage.setItem('board',$('bw').open?'open':'closed')}catch(e){}});
 load();
 // 알림: 아이폰은 '홈 화면에 추가'한 아이콘으로 열어야 켤 수 있습니다.
-const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const canPush=!GUEST&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 let swReg=null,pushKey=null;
 function bell(on){$('bell').textContent=on?'🔔 알림 켜짐':'🔔 알림 켜기';$('bell').setAttribute('aria-pressed',on)}
 const saveSub=async s=>{const r=await fetch(base+'/push',{method:'POST',body:JSON.stringify(s)});if(!r.ok)throw 0;bell(true)};
@@ -290,6 +293,14 @@ $('ren').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textConte
  if(!$('pw').value.trim()){$('pw').focus();return say('이름을 바꾸려면 대표 비밀번호를 넣어 주세요.')}
  const id=cur,title=(prompt('새 회의실 이름',roomTitle)||'').trim();if(!title||title===roomTitle)return;
  try{const r=await fetch(base+'/rooms/rename?room='+id,{method:'POST',headers:bossHead(),body:title});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();say('이름을 "'+title.slice(0,40)+'"(으)로 바꿨어요.');load()}catch(x){say('바꾸지 못했어요. 다시 눌러주세요.')}};
+let isOpen=false;
+const needKey=say=>{if($('pw').value.trim())return false;$('pw').focus();say('대표 비밀번호를 넣어 주세요.');return true};
+$('vis').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};if(needKey(say))return;
+ const id=cur,on=!isOpen;if(on&&!confirm('"'+roomTitle+'" 방을 공개할까요?\n초대 링크를 가진 사람은 지난 글과 사진 '+count1+'개를 모두 보고 글을 남길 수 있어요.'))return;
+ try{const r=await fetch(base+'/rooms/open?room='+id+'&on='+(on?1:0),{method:'POST',headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();say(on?'공개했어요. 🔗 초대 링크로 들어온 사람이 볼 수 있어요.':'비공개로 바꿨어요. 손님은 더 이상 볼 수 없어요.');load()}catch(x){say('바꾸지 못했어요. 다시 눌러주세요.')}};
+$('invite').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};if(needKey(say))return;
+ try{const r=await fetch(base+'/invite',{headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;const url=location.origin+(await r.json()).path;storeKey();
+  try{await navigator.clipboard.writeText(url);say('초대 링크를 복사했어요. 공개한 방만 보여요.')}catch(x){prompt('아래 초대 링크를 복사하세요',url)}}catch(x){say('링크를 가져오지 못했어요. 다시 눌러주세요.')}};
 // 사진은 긴 변 1280px JPEG로 줄여서 보냅니다.
 let photo=null;
 function dropShot(){photo=null;$('shot').hidden=true;$('file').value='';if($('shotimg').src)URL.revokeObjectURL($('shotimg').src);$('shotimg').removeAttribute('src')}
@@ -308,7 +319,7 @@ let sending=false;
 $('f').onsubmit=async e=>{e.preventDefault();cancelAuto();if(sending)return;stopMic();restartWake();let v=$('t').value.trim();const shot=photo,room=cur;if(!v&&!shot)return;sending=true;try{if(shot){if($('me').value==='대표'&&!$('pw').hidden&&!$('pw').value.trim()){$('err').textContent='대표 비밀번호를 넣어 주세요.';hold=Date.now()+8000;return}
  hold=Date.now()+30000;$('err').textContent='사진 올리는 중…';const u=await fetch(base+'/photo?room='+room,{method:'POST',body:shot});hold=0;if(!u.ok){hold=Date.now()+8000;$('err').textContent='사진을 저장하지 못했어요. 다시 눌러주세요. (오류 '+u.status+')';return}
  v=v.slice(0,3900)+(v?'\n':'')+'[[사진:'+(await u.json()).id+']]';$('err').textContent=''}
- const r=await fetch(base+'/messages?room='+room+'&name='+encodeURIComponent($('me').value),{method:'POST',headers:$('me').value==='대표'?bossHead():{},body:v});if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';if(shot)dropShot();load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}finally{sending=false}};
+ const r=await fetch(base+'/messages?room='+room+(GUEST?'&nick='+encodeURIComponent($('nick').value):'&name='+encodeURIComponent($('me').value)),{method:'POST',headers:!GUEST&&$('me').value==='대표'?bossHead():{},body:v});if(r.status===429){$('err').textContent='잠시 뒤 다시 보내 주세요.';hold=Date.now()+8000;return}if(r.status===403){$('err').textContent='대표 비밀번호가 달라요.';return}if(!r.ok)throw 0;$('t').value='';if(shot)dropShot();load()}catch(x){$('err').textContent='보내지 못했어요. 다시 눌러주세요.'}finally{sending=false}};
 $('t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)$('f').requestSubmit()}};
 // 음성 입력: 기본은 입력창에만 넣는다. '자동 전송'을 켠 경우에만 침묵 뒤 1초 카운트다운 후 보낸다
 let quiet,countdown,tick,lastSaid='',held='';
