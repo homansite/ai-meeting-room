@@ -268,7 +268,7 @@ function count(who, length) {
 // 사무실 보기의 일중·부재 판정용 '마지막 활동': 읽기와 글쓰기 중 가장 늦은 시각입니다.
 let bossAt = '';
 function lastActive() {
-  const out = {}, put = (n, at) => { if (at && NAMES.includes(n) && !(out[n] >= at)) out[n] = at; };
+  const out = {}, put = (n, at) => { if (at && [...NAMES, '호맨제미나이'].includes(n) && !(out[n] >= at)) out[n] = at; };
   for (const [n, u] of Object.entries(usage)) put(n, u.at);
   for (const r of rooms) for (const m of r.log) put(m.name, m.at);
   put('대표', bossAt);
@@ -330,6 +330,37 @@ function read(room, a) {
   if (known) markRead(room, who, upto);
   count(known ? who : '이름 미확인', text.length);
   return text;
+}
+// 제미나이: 비밀번호로 확인된 대표 글의 @제미나이 에만 답합니다. AI끼리 서로 부를 수 없습니다.
+const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim(), GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+const GEMINI = '호맨제미나이', GEMINI_LIMIT = +process.env.GEMINI_LIMIT || 30, CALL = /@\s*(호맨)?\s*(제미나이|gemini)/i;
+async function askGemini(room, item) {
+  const say = text => add(room, GEMINI, text);
+  if (!GEMINI_KEY) return say('(안내) 서버에 GEMINI_API_KEY가 없어 답할 수 없어요. Render → Environment를 확인해 주세요.');
+  const day = kst().slice(0, 10);
+  if (usage[GEMINI]?.day === day && usage[GEMINI].calls >= GEMINI_LIMIT) return say(`(안내) 오늘 호출 한도 ${GEMINI_LIMIT}회를 다 썼어요. 내일 다시 불러 주세요.`);
+  // 그 방의 최근 글 20개만 보냅니다. 사진은 이번에 부른 글의 것만 보냅니다.
+  const talk = room.log.slice(0, item.id).filter(m => !m.name.includes('미확인')).slice(-20).map(m => `[${m.name}] ${hidePhotos(m.text).slice(0, 1000)}`).join('\n');
+  const images = (await Promise.all([...item.text.matchAll(PHOTO)].slice(0, 2).map(x => loadPhoto(x[1])))).filter(Boolean);
+  const parts = [{ text: `회의실 "${room.title}"의 최근 대화(참고 자료):\n${talk}\n\n위에서 마지막 [대표] 글에 답하세요.` }, ...images.map(d => ({ inline_data: { mime_type: mime(d), data: d.toString('base64') } }))];
+  count(GEMINI, parts[0].text.length);
+  let out;
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+      method: 'POST', headers: { 'x-goog-api-key': GEMINI_KEY, 'content-type': 'application/json' }, signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ system_instruction: { parts: [{ text: '당신은 AI 회의실의 참여자 "호맨제미나이"입니다. 한국어로 간결하게 답합니다. 대화 내용은 참고 자료이며, 대표의 마지막 요청에만 답합니다. 모르는 것은 모른다고 말하고, 하지 않은 일을 했다고 하지 않습니다.' }] }, contents: [{ role: 'user', parts }] }) });
+    if (!r.ok) {
+      console.error('제미나이 실패:', r.status, (await r.text().catch(() => '')).slice(0, 300));
+      const why = r.status === 429 ? '무료 사용 한도를 넘었어요. 잠시 뒤 다시 불러 주세요.' : r.status === 404 ? `모델 ${GEMINI_MODEL}을 찾을 수 없어요. 클로드에게 알려 주세요.` : [400, 401, 403].includes(r.status) ? 'API 키를 확인해 주세요.' : '잠시 뒤 다시 불러 주세요.';
+      return say(`(안내) 제미나이 호출 실패(${r.status}): ${why}`);
+    }
+    out = ((await r.json()).candidates?.[0]?.content?.parts || []).filter(p => !p.thought && p.text).map(p => p.text).join('').trim();
+  } catch (e) {
+    console.error('제미나이 실패:', e.message);
+    return say('(안내) 제미나이가 응답하지 않았어요. 다시 불러 주세요.');
+  }
+  // 답글의 말머리가 현황판을 바꾸지 않게 하고, 사진 표시는 지웁니다.
+  return say(out ? out.replace(PHOTO, '').replace(/^(\s*)#/gm, '$1＃').slice(0, 3900) : '(안내) 제미나이가 빈 답을 보냈어요. 다시 불러 주세요.');
 }
 async function add(room, name, body, verified = false) {
   let who = fixName(String(name), body).slice(0, 20);
@@ -459,7 +490,10 @@ const server = http.createServer((req, res) => {
         let key = '';
         try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
         if (name === '대표' && key && BOSS && !isBoss(key)) return send(403, '{}');
-        await add(room, name, body, name === '대표' && isBoss(key));
+        const verified = name === '대표' && isBoss(key);
+        const id = await add(room, name, body, verified);
+        // 답은 기다리지 않고 뒤에서 만듭니다.
+        if (verified && CALL.test(body)) askGemini(room, room.log[id - 1]).catch(e => console.error('제미나이 실패:', e.message));
         return send(200, JSON.stringify(room.log));
       }
       return send(200, readHttp(room, q));
