@@ -151,7 +151,7 @@ const linked=(tag,text)=>{const e=document.createElement(tag);e.append(...text.s
 const opened=new Set();
 function jump(id){const p=$('m'+id);if(!p)return;p.classList.add('open');p.scrollIntoView({block:'center',behavior:'smooth'});p.classList.add('hit');setTimeout(()=>p.classList.remove('hit'),2500)}
 // 근거 글 번호: 누르면 그 글로 이동 (다른 방이면 방부터 옮김)
-function src(key){const[r,n]=key.split('-'),id=parseInt(n,10),b=el('button','근거 '+(+r===cur?'':r+'번 방 ')+'#'+id);b.type='button';b.onclick=async()=>{if(+r!==cur){go(+r);await load()}jump(id)};return b}
+function src(key){const[r,n]=key.split('-'),id=parseInt(n,10),b=el('button','근거 '+(+r===cur?'':(titles[r]||'다른')+' 방 ')+'#'+id);b.type='button';b.onclick=async()=>{if(+r!==cur){go(+r);await load()}jump(id)};return b}
 let doneOpen=false,drawn='',locked=false;
 function row(v,title,closed){const d=el('div','');if(v.kind==='승인'&&!closed)d.className='w';
  const p=v.text.split('|').map(x=>x.trim()),task=v.kind!=='결정'&&p.length>1;
@@ -209,7 +209,7 @@ function showUse(usage,budget){const names=['호맨뮤즈','호맨클로드','�
   s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신'+(old?' (오래됨)':''):'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
  const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님), 매일 00:00 초기화. AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
 // 회의실 순서: 끌어서 바꾸고 이 기기에 저장합니다. 새로 생긴 방은 맨 뒤에 붙습니다.
-let drag=null,noClick=0;
+let drag=null,noClick=0,titles={};
 const ordered=rooms=>{let o=[];try{o=JSON.parse(localStorage.getItem('roomOrder'))||[]}catch(e){}const at=x=>{const i=o.indexOf(x.id);return i<0?o.length+x.id:i};return[...rooms].sort((a,b)=>at(a)-at(b))};
 {const box=$('doors');let p=null,hold=0;
  const start=()=>{if(!p)return;drag=p.b;drag.classList.add('drag');try{drag.setPointerCapture(p.id)}catch(e){}};
@@ -230,8 +230,8 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  $('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
- const mine=$('me').value==='대표',unread=x=>mine&&x.id!==cur?x.unread||0:0;const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title,unread(x)])]);if(!drag&&names!==list){list=names;const left=$('doors').scrollLeft;$('doors').replaceChildren(...ordered(rooms).map(x=>{const b=el('button','🚪'+x.id+'. '+x.title),n=unread(x);b.type='button';b.dataset.id=x.id;if(n){const s=el('span',n>99?'99+':String(n));s.className='new';s.setAttribute('aria-label','안 읽은 글 '+n+'개');b.append(s)}b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>{if(Date.now()>noClick)go(x.id)};return b}));$('doors').scrollLeft=left}
- roomTitle=(rooms.find(x=>x.id===cur)||{}).title||'';$('topic').textContent='🚪'+cur+'. '+((rooms.find(x=>x.id===cur)||{}).title||'')+' · 주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
+ const mine=$('me').value==='대표',unread=x=>mine&&x.id!==cur?x.unread||0:0;const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title,unread(x)])]);if(!drag&&names!==list){list=names;const left=$('doors').scrollLeft;$('doors').replaceChildren(...ordered(rooms).map(x=>{const b=el('button','🚪'+x.title),n=unread(x);b.type='button';b.dataset.id=x.id;if(n){const s=el('span',n>99?'99+':String(n));s.className='new';s.setAttribute('aria-label','안 읽은 글 '+n+'개');b.append(s)}b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>{if(Date.now()>noClick)go(x.id)};return b}));$('doors').scrollLeft=left}
+ roomTitle=(rooms.find(x=>x.id===cur)||{}).title||'';titles=Object.fromEntries(rooms.map(x=>[x.id,x.title]));$('topic').textContent='🚪'+((rooms.find(x=>x.id===cur)||{}).title||'')+' · 주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
  showBoard(board,room);
  A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();
   const wait=board.items.filter(v=>v.kind==='승인'&&(a.id==='boss'?true:v.by===a.n)).length;
@@ -283,9 +283,9 @@ let armed=0,armTimer,count1=0,deleting=false;
 function disarm(){clearTimeout(armTimer);armed=0;$('del').textContent='🗑 이 방 삭제'}
 $('del').onclick=async()=>{const say=t=>{hold=Date.now()+8000;$('err').textContent=t};
  if(!$('pw').value.trim()){$('pw').focus();return say('삭제하려면 대표 비밀번호를 넣어 주세요.')}
- if(armed!==cur){disarm();armed=cur;$('del').textContent='정말 삭제? 다시 누르기';say(cur+'번 방 "'+roomTitle+'"의 글 '+count1+'개가 사라져요. 5초 안에 다시 누르면 삭제해요.');armTimer=setTimeout(()=>{disarm();say('삭제를 취소했어요.')},5000);return}
+ if(armed!==cur){disarm();armed=cur;$('del').textContent='정말 삭제? 다시 누르기';say('"'+roomTitle+'" 방의 글 '+count1+'개가 사라져요. 5초 안에 다시 누르면 삭제해요.');armTimer=setTimeout(()=>{disarm();say('삭제를 취소했어요.')},5000);return}
  const id=armed;disarm();if(deleting)return;deleting=true;
- try{const r=await fetch(base+'/rooms/delete?room='+id,{method:'POST',headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();go(1);say(id+'번 방을 삭제했어요. 노션 휴지통에서 복원할 수 있어요.')}catch(x){say('삭제하지 못했어요. 다시 눌러주세요.')}finally{deleting=false}};
+ try{const r=await fetch(base+'/rooms/delete?room='+id,{method:'POST',headers:bossHead()});if(r.status===403)return say('대표 비밀번호가 달라요.');if(!r.ok)throw 0;storeKey();go(1);say('"'+(titles[id]||'')+'" 방을 삭제했어요. 노션 휴지통에서 복원할 수 있어요.')}catch(x){say('삭제하지 못했어요. 다시 눌러주세요.')}finally{deleting=false}};
 // 사진은 긴 변 1280px JPEG로 줄여서 보냅니다.
 let photo=null;
 function dropShot(){photo=null;$('shot').hidden=true;$('file').value='';if($('shotimg').src)URL.revokeObjectURL($('shotimg').src);$('shotimg').removeAttribute('src')}
