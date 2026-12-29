@@ -260,7 +260,9 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
   if(end)box.scrollTop=box.scrollHeight}
  if(!GUEST){showReads(m,reads,readTimes)}
 }catch(e){if(my!==turn)return;$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
- timer=setTimeout(load,3000)}
+ // 화면이 안 보이는 동안에는 다시 읽지 않고, 다시 보이면 바로 한 번 읽습니다.
+ if(!document.hidden)timer=setTimeout(load,3000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 // 모바일은 현황판을 접은 채 시작하고, 마지막 선택을 기억합니다.
 {let v=null;try{v=localStorage.getItem('board')}catch(e){}$('bw').open=v?v==='open':true;$('side').open=!matchMedia('(max-width:760px)').matches}
 const showMap=on=>{$('map').hidden=!on;$('map').classList.remove('big');$('mapbtn').setAttribute('aria-pressed',on)};
