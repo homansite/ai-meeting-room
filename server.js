@@ -418,7 +418,7 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList(), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/photo`) {
       if (req.method !== 'POST') {

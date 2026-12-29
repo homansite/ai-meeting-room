@@ -7,7 +7,7 @@
 button{font:inherit;background:#2457a6;color:#fff;border:1px solid #2457a6;border-radius:6px;padding:4px 14px;cursor:pointer;white-space:nowrap}
 select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px solid #c5ccd6;border-radius:6px;min-width:0;color:inherit}
 #top{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde1e7;min-width:0}#top h1{margin:0;font-size:16px}#top small{color:#6b7280}
-#doors{flex:1;display:flex;gap:4px;overflow-x:auto;min-width:0}#top button{background:#fff;color:#1f2933;border-color:#c5ccd6;font-size:13px}#top button[aria-pressed=true]{background:#2457a6;color:#fff;border-color:#2457a6}
+#doors button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;white-space:nowrap;flex:none}#doors button.drag{opacity:.6;outline:2px dashed #2457a6}#doors .new{display:inline-block;min-width:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:#d92d20;color:#fff;font-size:11px;line-height:18px}#doors{flex:1;display:flex;gap:4px;overflow-x:auto;min-width:0}#top button{background:#fff;color:#1f2933;border-color:#c5ccd6;font-size:13px}#top button[aria-pressed=true]{background:#2457a6;color:#fff;border-color:#2457a6}
 #new{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;background:#fff}#new input{flex:1 1 140px}
 #chat{grid-column:1;grid-row:3;display:flex;flex-direction:column;min-height:0;min-width:0}
 #topic{padding:6px 12px;font-size:13px;color:#6b7280;border-bottom:1px solid #dde1e7;overflow-wrap:anywhere}
@@ -208,13 +208,29 @@ function showUse(usage,budget){const names=['호맨뮤즈','호맨클로드','�
   b.textContent=n+(u?' '+pct+'%':'');fill.style.display='block';fill.style.height='8px';fill.style.width=Math.min(pct,100)+'%';bar.className=pct>=90?'max':pct>=70?'hi':'';bar.append(fill);
   s.textContent=(u?'실측 '+u.chars.toLocaleString()+'자 · '+u.calls+'회 · '+u.at.slice(11,16)+' 갱신'+(old?' (오래됨)':''):'오늘 읽기 기록 없음')+(n==='이름 미확인'?'':' · 구독 할당량 미제공');d.append(b,bar,s);return d}));
  const note=document.createElement('small');note.textContent='%는 회의실 기준 하루 '+budget.toLocaleString()+'자 대비 (구독 할당량 아님), 매일 00:00 초기화. AI 읽음 표시는 방을 읽을 때 스스로 밝힌 이름 기준이에요.';$('use').append(note)}
+// 회의실 순서: 끌어서 바꾸고 이 기기에 저장합니다. 새로 생긴 방은 맨 뒤에 붙습니다.
+let drag=null,noClick=0;
+const ordered=rooms=>{let o=[];try{o=JSON.parse(localStorage.getItem('roomOrder'))||[]}catch(e){}const at=x=>{const i=o.indexOf(x.id);return i<0?o.length+x.id:i};return[...rooms].sort((a,b)=>at(a)-at(b))};
+{const box=$('doors');let p=null,hold=0;
+ const start=()=>{if(!p)return;drag=p.b;drag.classList.add('drag');try{drag.setPointerCapture(p.id)}catch(e){}};
+ const end=()=>{clearTimeout(hold);p=null;if(!drag)return;drag.classList.remove('drag');drag=null;noClick=Date.now()+400;try{localStorage.setItem('roomOrder',JSON.stringify([...box.children].map(b=>+b.dataset.id)))}catch(e){}};
+ // 마우스는 바로 끌고, 손가락은 옆으로 넘기기와 겹치지 않게 잠깐 누른 뒤 끕니다.
+ box.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||e.button)return;p={b,id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType!=='mouse'};if(p.touch)hold=setTimeout(start,350)});
+ addEventListener('pointermove',e=>{if(!p||e.pointerId!==p.id)return;
+  if(!drag){if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<8)return;if(p.touch){clearTimeout(hold);p=null;return}start()}
+  const r=box.getBoundingClientRect();if(e.clientX<r.left+30)box.scrollLeft-=12;if(e.clientX>r.right-30)box.scrollLeft+=12;
+  const t=[...box.children].find(b=>{const q=b.getBoundingClientRect();return b!==drag&&e.clientX>=q.left&&e.clientX<=q.right});
+  if(t)box.insertBefore(drag,drag.compareDocumentPosition(t)&Node.DOCUMENT_POSITION_FOLLOWING?t.nextSibling:t)});
+ addEventListener('pointerup',end);addEventListener('pointercancel',end);
+ box.addEventListener('touchmove',e=>{if(drag)e.preventDefault()},{passive:false});
+ box.addEventListener('contextmenu',e=>e.preventDefault())}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){disarm();dropShot();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
 async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+($('me').value==='대표'&&!document.hidden?'&seen=1':''));if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  $('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
  cur=room;$('sv').textContent={on:'노션 자동 저장 중',off:'자동 저장 꺼짐',error:'노션 저장 오류'}[saving]||'';if(Date.now()>hold)$('err').textContent='';
- const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title])]);if(names!==list){list=names;$('doors').replaceChildren(...rooms.map(x=>{const b=el('button','🚪'+x.id+'. '+x.title);b.type='button';b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>go(x.id);return b}))}
+ const mine=$('me').value==='대표',unread=x=>mine&&x.id!==cur?x.unread||0:0;const names=JSON.stringify([cur,rooms.map(x=>[x.id,x.title,unread(x)])]);if(!drag&&names!==list){list=names;const left=$('doors').scrollLeft;$('doors').replaceChildren(...ordered(rooms).map(x=>{const b=el('button','🚪'+x.id+'. '+x.title),n=unread(x);b.type='button';b.dataset.id=x.id;if(n){const s=el('span',n>99?'99+':String(n));s.className='new';s.setAttribute('aria-label','안 읽은 글 '+n+'개');b.append(s)}b.setAttribute('aria-pressed',x.id===cur);b.onclick=()=>{if(Date.now()>noClick)go(x.id)};return b}));$('doors').scrollLeft=left}
  roomTitle=(rooms.find(x=>x.id===cur)||{}).title||'';$('topic').textContent='🚪'+cur+'. '+((rooms.find(x=>x.id===cur)||{}).title||'')+' · 주제: '+((rooms.find(x=>x.id===cur)||{}).topic||'정하지 않음');
  showBoard(board,room);
  A.forEach(a=>{const s=status[a.id];a.work=s?s.text:'';const last=m.filter(x=>who(x)===a).pop();
