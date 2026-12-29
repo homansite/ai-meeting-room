@@ -159,6 +159,20 @@ async function createRoom(title, topic) {
   await store(() => ensurePage(room));
   return room;
 }
+// 방 이름 변경: 번호(id)는 그대로라 글·읽음 기록·순서가 유지됩니다. 노션 페이지 제목도 함께 바꿉니다.
+async function renameRoom(room, title) {
+  title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!title) return false;
+  const old = room.title;
+  room.title = title;
+  let ok = !(TOKEN && ROOT);
+  await store(async () => {
+    for (const p of await children(ROOT)) if (p.type === 'child_page' && p.child_page.title.startsWith(`[회의실 ${room.id}] `)) await notion('PATCH', `pages/${p.id}`, { properties: { title: { title: [{ text: { content: `[회의실 ${room.id}] ${title}` } }] } } });
+    ok = true;
+  });
+  if (!ok) room.title = old;
+  return ok;
+}
 // 방 삭제: 노션 페이지는 휴지통으로 보내므로 노션에서 복원할 수 있습니다. 1번 방은 지우지 않습니다.
 async function deleteRoom(room) {
   const i = rooms.indexOf(room);
@@ -447,6 +461,14 @@ const server = http.createServer((req, res) => {
       if (!q.get('room') || !room) return send(404, '{}');
       if (room.id === 1) return send(400, '{}');
       return await deleteRoom(room) ? send(200, '{}') : send(500, '{}');
+    }
+    if (path === `/${KEY}/rooms/rename` && req.method === 'POST') {
+      let key = '';
+      try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
+      if (!isBoss(key)) return send(403, '{}');
+      if (!q.get('room') || !room) return send(404, '{}');
+      if (!body.trim()) return send(400, '{}');
+      return await renameRoom(room, body) ? send(200, '{}') : send(500, '{}');
     }
     if (path === `/${KEY}/updates` && req.method === 'GET') {
       const out = readUpdates(q);
