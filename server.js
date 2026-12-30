@@ -116,13 +116,14 @@ function parseEvent(v) {
 // 저장에 성공해야 화면에 올립니다.
 async function addEvent(event) {
   if (events.length >= 1000) return false;
-  let ok = !(TOKEN && ROOT);
+  let ok = !(TOKEN && ROOT), id = crypto.randomUUID();
   await store(async () => {
     calPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: CAL } }] } } })).id;
-    await notion('PATCH', `blocks/${calPage}/children`, { children: [paragraph(chunks(JSON.stringify(event)))] });
+    const made = await notion('PATCH', `blocks/${calPage}/children`, { children: [paragraph(chunks(JSON.stringify(event)))] });
+    id = made.results[0].id;
     ok = true;
   });
-  if (ok) events.push(event);
+  if (ok) events.push({ id, ...event });
   return ok;
 }
 // 운동 기록은 노션 '운동 기록' 페이지에 한 건당 한 줄(JSON)로 저장합니다. 손님에게는 보내지 않습니다.
@@ -151,6 +152,16 @@ async function addWorkout(item) {
     ok = true;
   });
   if (ok) gym.push(item);
+  return ok;
+}
+// 일정 수정은 그 줄만 바꿉니다. 저장에 성공해야 화면도 바뀝니다.
+async function editEvent(old, event) {
+  let ok = !(TOKEN && ROOT);
+  await store(async () => {
+    await notion('PATCH', `blocks/${old.id}`, { paragraph: { rich_text: chunks(JSON.stringify(event)) } });
+    ok = true;
+  });
+  if (ok) Object.assign(old, event);
   return ok;
 }
 // 노션에는 방마다 "[회의실 번호] 제목" 하위 페이지 하나를 씁니다.
@@ -191,7 +202,7 @@ async function restore() {
     }
     if (p.type === 'child_page' && p.child_page.title === CAL) {
       calPage = p.id;
-      events = (await children(p.id)).map(b => { try { return parseEvent(JSON.parse(plain(text(b)))); } catch { return null; } }).filter(Boolean);
+      events = (await children(p.id)).map(b => { try { const v = parseEvent(JSON.parse(plain(text(b)))); return v && { id: b.id, ...v }; } catch { return null; } }).filter(Boolean);
     }
     if (p.type === 'child_page' && p.child_page.title === GYM) {
       gymPage = p.id;
@@ -645,9 +656,13 @@ const server = http.createServer((req, res) => {
       try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
       // 일정 추가는 비밀번호로 확인된 대표만 합니다.
       if (!isBoss(key)) return send(403, '{}');
-      try { j = parseEvent(JSON.parse(body)); } catch {}
+      let id;
+      try { const v = JSON.parse(body); id = v?.id; j = parseEvent(v); } catch {}
       if (!j) return send(400, '{}');
-      return await addEvent(j) ? send(200, '{}') : send(500, '{}');
+      if (id === undefined) return await addEvent(j) ? send(200, '{}') : send(500, '{}');
+      const old = events.find(e => e.id === id);
+      if (!old) return send(404, '{}');
+      return await editEvent(old, j) ? send(200, '{}') : send(500, '{}');
     }
     if (path === `/${KEY}/workouts` && req.method === 'POST') {
       let key = '', j;
