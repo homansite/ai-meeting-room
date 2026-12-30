@@ -141,17 +141,31 @@ function parseWorkout(v) {
   }
   const memo = String(v.memo || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   if (memo) out.memo = memo;
+  if (['여유', '적당', '힘듦'].includes(v.diff)) out.diff = v.diff;
+  if (v.pain === true) out.pain = true;
   return out.reps || out.km || out.min ? out : null;
 }
-async function addWorkout(item) {
-  if (gym.length >= 5000) return false;
-  let ok = !(TOKEN && ROOT);
+// 표에서 여러 줄을 한 번에 저장합니다. 저장에 성공해야 화면에 올립니다.
+async function addWorkouts(items) {
+  if (gym.length + items.length > 5000) return false;
+  let ok = !(TOKEN && ROOT), ids = items.map(() => crypto.randomUUID());
   await store(async () => {
     gymPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: GYM } }] } } })).id;
-    await notion('PATCH', `blocks/${gymPage}/children`, { children: [paragraph(chunks(JSON.stringify(item)))] });
+    const made = await notion('PATCH', `blocks/${gymPage}/children`, { children: items.map(v => paragraph(chunks(JSON.stringify(v)))) });
+    ids = made.results.map(b => b.id);
     ok = true;
   });
-  if (ok) gym.push(item);
+  if (ok) gym.push(...items.map((v, i) => ({ id: ids[i], ...v })));
+  return ok;
+}
+// 운동 기록 수정: 그 줄만 바꿉니다.
+async function editWorkout(old, item) {
+  let ok = !(TOKEN && ROOT);
+  await store(async () => {
+    await notion('PATCH', `blocks/${old.id}`, { paragraph: { rich_text: chunks(JSON.stringify(item)) } });
+    ok = true;
+  });
+  if (ok) { for (const k of Object.keys(old)) if (k !== 'id') delete old[k]; Object.assign(old, item); }
   return ok;
 }
 // 일정 수정은 그 줄만 바꿉니다. 저장에 성공해야 화면도 바뀝니다.
@@ -206,7 +220,7 @@ async function restore() {
     }
     if (p.type === 'child_page' && p.child_page.title === GYM) {
       gymPage = p.id;
-      gym = (await children(p.id)).map(b => { try { return parseWorkout(JSON.parse(plain(text(b)))); } catch { return null; } }).filter(Boolean);
+      gym = (await children(p.id)).map(b => { try { const v = parseWorkout(JSON.parse(plain(text(b)))); return v && { id: b.id, ...v }; } catch { return null; } }).filter(Boolean);
     }
     if (p.type === 'child_page' && p.child_page.title === OPEN) {
       openPage = p.id;
@@ -677,9 +691,13 @@ const server = http.createServer((req, res) => {
       let key = '', j;
       try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
       if (!isBoss(key)) return send(403, '{}');
-      try { j = parseWorkout(JSON.parse(body)); } catch {}
-      if (!j) return send(400, '{}');
-      return await addWorkout(j) ? send(200, '{}') : send(500, '{}');
+      let id;
+      try { const v = JSON.parse(body); id = v?.id; j = (Array.isArray(v) ? v : [v]).map(parseWorkout); } catch {}
+      if (!j?.length || j.length > 30 || !j.every(Boolean)) return send(400, '{}');
+      if (id === undefined) return await addWorkouts(j) ? send(200, '{}') : send(500, '{}');
+      const old = gym.find(v => v.id === id);
+      if (!old) return send(404, '{}');
+      return await editWorkout(old, j[0]) ? send(200, '{}') : send(500, '{}');
     }
     // 트레이 프로그램용: 대표가 안 읽은 글 수만 보냅니다. 읽음 표시는 하지 않습니다.
     if (path === `/${KEY}/unread` && req.method === 'GET') {
