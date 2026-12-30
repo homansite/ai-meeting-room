@@ -492,9 +492,15 @@ async function importTelegram() {
         found = r.ok ? parseChannel((await r.text()).slice(0, 3000000), channel) : null;
       } catch {}
       if (!found?.posts.length) { failed.push(channel); continue; }
-      // 채널마다 한 번에 새 글 3건까지, 채널별로 글 하나에 묶어 올립니다.
-      const fresh = found.posts.filter(p => p.id > (seen[channel] || 0)).slice(-3);
-      if (fresh.length) await add(room, TG_NAME, `[${found.name}] 새 글 ${fresh.length}건 · 외부 채널 글(확인되지 않은 정보)\n\n` + fresh.map(p => `${p.text}\n원문 https://t.me/${channel}/${p.id}`).join('\n\n───\n\n'));
+      // 대표 채팅 요청: 채널마다 새 글 20건까지. 글 하나는 4000자까지라 넘치면 나눠 올립니다.
+      const fresh = found.posts.filter(p => p.id > (seen[channel] || 0)).slice(-20);
+      const groups = []; let size = 0;
+      for (const p of fresh) {
+        const part = `${p.text}\n원문 https://t.me/${channel}/${p.id}`;
+        if (!groups.length || size + part.length > 3800) { groups.push([]); size = 0; }
+        groups.at(-1).push(part); size += part.length + 7;
+      }
+      for (const g of groups) await add(room, TG_NAME, `[${found.name}] 새 글 ${g.length}건 · 외부 채널 글(확인되지 않은 정보)\n\n` + g.join('\n\n───\n\n'));
     }
     if (failed.length && !tgWarned) { tgWarned = true; await add(room, TG_NAME, `웹 미리보기로 못 읽은 채널: ${failed.join(', ')}`); }
   } finally { tgBusy = false; }
