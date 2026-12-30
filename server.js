@@ -474,12 +474,13 @@ function parseChannel(html, channel) {
   }).filter(Boolean);
   return { name, posts };
 }
-let tgBusy = false, tgWarned = false;
+let tgBusy = false, tgWarned = false, tgFirst = true;
 async function importTelegram() {
   // 대표 #21: 방 이름이 '뉴스'로 바뀝니다. 이름이 또 바뀌어도 모음 글이 있는 방을 계속 씁니다.
   const room = rooms.find(r => r.title === '뉴스' || r.title === TG_NAME) || rooms.find(r => r.log.some(m => m.name === TG_NAME));
   if (!room || tgBusy) return;
   tgBusy = true;
+  const before = room.log.length;
   try {
     // 이미 옮긴 마지막 글 번호는 방의 기록에서 찾습니다. 따로 저장하지 않습니다.
     const seen = {};
@@ -503,6 +504,8 @@ async function importTelegram() {
       for (const g of groups) await add(room, TG_NAME, `[${found.name}] 새 글 ${g.length}건 · 외부 채널 글(확인되지 않은 정보)\n\n` + g.join('\n\n───\n\n'));
     }
     if (failed.length && !tgWarned) { tgWarned = true; await add(room, TG_NAME, `웹 미리보기로 못 읽은 채널: ${failed.join(', ')}`); }
+    // 대표 뉴스방 #85·#86: 서버가 다시 켜진 뒤 첫 수집(다시 받은 글)은 알림 숫자에 넣지 않습니다.
+    if (tgFirst) { tgFirst = false; for (const m of room.log.slice(before)) if (m.name === TG_NAME) m.quiet = true; }
   } finally { tgBusy = false; }
 }
 // AI에게는 모음의 첫 줄만 보내 사용량을 아낍니다.
@@ -570,7 +573,7 @@ async function add(room, name, body, verified = false, guest = false) {
   const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000), ...(verified && { verified: true }) };
   room.log.push(item);
   // 대표 본인 글은 알리지 않습니다.
-  if (!who.includes('대표') && who !== TG_NAME) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.length - reads[r.id]['대표'] : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
+  if (!who.includes('대표') && who !== TG_NAME) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.slice(reads[r.id]['대표']).filter(m => !m.quiet).length : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
   // 대표 #75·#92(채팅 승인): 뉴스방은 사람·AI 글만 노션에 저장합니다. 텔레그램 모음은 재시작하면 사라집니다.
   if (!(room.title === '뉴스' && who === TG_NAME)) await store(() => save(room, item));
   return item.id;
@@ -781,7 +784,7 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.title === TG_NAME ? r.log.slice(-60) : r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.quiet && !m.name.startsWith('대표')).length })), messages: r.title === TG_NAME ? r.log.slice(-60) : r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/events` && req.method === 'POST') {
       let key = '', j;
@@ -817,7 +820,7 @@ const server = http.createServer((req, res) => {
     }
     // 트레이 프로그램용: 대표가 안 읽은 글 수만 보냅니다. 읽음 표시는 하지 않습니다.
     if (path === `/${KEY}/unread` && req.method === 'GET') {
-      const list = rooms.map(r => ({ title: r.title, unread: r.log.filter(m => m.id > (reads[r.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })).filter(r => r.unread);
+      const list = rooms.map(r => ({ title: r.title, unread: r.log.filter(m => m.id > (reads[r.id]?.['대표'] || 0) && !m.quiet && !m.name.startsWith('대표')).length })).filter(r => r.unread);
       return send(200, JSON.stringify({ total: list.reduce((n, r) => n + r.unread, 0), rooms: list }));
     }
     if (path === `/${KEY}/photo`) {
