@@ -561,6 +561,23 @@ async function add(room, name, body, verified = false, guest = false) {
   if (room.title !== '뉴스') await store(() => save(room, item));
   return item.id;
 }
+// 음성으로 "회의실 AI방에 남겨줘 ..."라고 하면 말한 방을 찾고 명령 부분은 뺍니다(대표 AI방 #41).
+function voiceRoom(text) {
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  const verb = '(?:남겨|올려|적어|써|전해)\\s*(?:줘요|줘|주세요|주라|놔)';
+  const named = rooms.map(r => [r, r.title === 'AI' ? '(?:AI|에이\\s*아이)' : esc(r.title)]).sort((a, b) => b[0].title.length - a[0].title.length);
+  const t = text.trim();
+  for (const [room, n] of named) {
+    const where = `(?:(?:AI\\s*)?회의실(?:의|에서|에)?\\s*)?(?:${n}|${room.id}\\s*번)\\s*(?:방|룸)(?:에다가|에다|에)?`;
+    const head = t.match(new RegExp(`^${where}(?![가-힣])[\\s,.]*(?:${verb}[\\s,.:]*)?`, 'i'));
+    const tail = !head && t.match(new RegExp(`[\\s,.]*${where}\\s*${verb}[\\s.!]*$`, 'i'));
+    if (!head && !tail) continue;
+    let rest = head ? t.slice(head[0].length) : t.slice(0, tail.index);
+    if (head) rest = rest.replace(new RegExp(`[\\s,.]*(?:라고\\s*)?${verb}[\\s.!]*$`), '');
+    return { room, text: rest.trim() || t, found: true };
+  }
+  return { room: rooms.find(r => r.title === 'AI') || rooms[0], text: t, found: false };
+}
 const str = { type: 'string' }, status = {};
 function setStatus(name, text) {
   const id = /피클|pickle/i.test(name) ? 'pickle' : /뮤즈|muse/i.test(name) ? 'muse' : /claude|클로드/i.test(name) ? 'claude' : /대표/.test(name) ? 'boss' : null;
@@ -783,6 +800,16 @@ const server = http.createServer((req, res) => {
       return out ? send(200, out) : send(400, '{}');
     }
     if (path === `/${KEY}/messages`) {
+      // room=auto: 단축어가 받아쓴 말에서 방을 고릅니다. 답은 읽어 주기 좋게 한 줄만 보냅니다.
+      if (req.method === 'POST' && q.get('room') === 'auto') {
+        let key = '';
+        try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
+        if (key && BOSS && !isBoss(key)) return send(403, '비밀번호가 맞지 않아 남기지 못했어요.', 'text/plain');
+        if (!body.trim()) return send(400, '받아쓴 내용이 없어요.', 'text/plain');
+        const v = voiceRoom(body);
+        await add(v.room, '대표', v.text, isBoss(key));
+        return send(200, `${v.found ? '' : '방 이름을 못 찾아 '}${v.room.title}방에 남겼어요.`, 'text/plain');
+      }
       if (!room) return send(404, '{}');
       if (req.method === 'POST') {
         const asked = fixName(q.get('name') || '대표', ''), name = NAMES.includes(asked) ? asked : '대표';
