@@ -15,7 +15,7 @@ select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px so
 #chat{grid-column:2;grid-row:3;display:flex;flex-direction:column;min-height:0;min-width:0}
 #topic{padding:6px 12px;font-size:13px;color:#6b7280;border-bottom:1px solid #dde1e7;overflow-wrap:anywhere}
 #log{flex:1;min-height:0;overflow-y:auto;padding:8px 12px}
-.tg .card{border:1px solid #dde1e7;border-radius:8px;padding:8px;margin-top:6px;white-space:pre-wrap}.tg .card img{display:block;width:100%;max-width:420px;max-height:320px;object-fit:cover;border-radius:6px;margin-top:6px}.tg .tx{white-space:normal}.m{background:#fff;border:1px solid #dde1e7;border-radius:8px;padding:6px 10px;margin-bottom:6px;overflow-wrap:anywhere}.m b{display:block;font-size:13px}.av{display:inline-block;width:28px;height:28px;margin-right:6px;vertical-align:middle;border-radius:50%;background:#eef0f3 no-repeat center;background-size:contain;image-rendering:pixelated;text-align:center;line-height:28px;font-size:13px;color:#4b5563}.tx{white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.m.open .tx{display:block}.tx a{color:#2457a6;text-decoration:underline}.m.tg .tx{display:block}.more{background:none;border:0;color:#2457a6;padding:0;font-size:13px}.m.hit{background:#fff6d1;border-color:#c98a00}
+.tg .card{border:1px solid #dde1e7;border-radius:8px;padding:8px;margin-top:6px;white-space:pre-wrap}.tg .card img{display:block;width:100%;max-width:420px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;margin-top:6px}.tg .tx{white-space:normal}.m{background:#fff;border:1px solid #dde1e7;border-radius:8px;padding:6px 10px;margin-bottom:6px;overflow-wrap:anywhere}.m b{display:block;font-size:13px}.av{display:inline-block;width:28px;height:28px;margin-right:6px;vertical-align:middle;border-radius:50%;background:#eef0f3 no-repeat center;background-size:contain;image-rendering:pixelated;text-align:center;line-height:28px;font-size:13px;color:#4b5563}.tx{white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.m.open .tx{display:block}.tx a{color:#2457a6;text-decoration:underline}.m.tg .tx{display:block}.more{background:none;border:0;color:#2457a6;padding:0;font-size:13px}.m.hit{background:#fff6d1;border-color:#c98a00}
 .v{margin-left:6px;padding:0 5px;border-radius:4px;background:#1f7a46;color:#fff;font-size:11px}
 .rd{font-size:11px;color:#6b7280;text-align:right}
 #pick{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:8px 0;background:#fff;border-top:1px solid #dde1e7}#pick button{flex:1;min-height:38px}#pick span{flex:2}
@@ -218,7 +218,12 @@ function showBoard(board,room){lastBoard=[board,room];const open=board.items.fil
  $('stages').replaceChildren(...['제안','토의','결정','구현','검증','완료'].map(v=>{const s=el('span',v);if(x.stage===v)s.className='on';return s}))}
 // 글마다 누가 언제 읽었는지, 누가 아직인지 (글쓴이 본인은 뺍니다)
 const TRACK_SINCE='2026-12-28 14:30:00';
-function showReads(m,reads,times){const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+// 맨 아래를 보고 있을 때만 새 글을 따라 내려갑니다(대표 #70).
+const atEnd=()=>{const b=$('log');return b.scrollHeight-b.scrollTop-b.clientHeight<24};
+// 사진이 늦게 떠도, 그 순간 맨 아래를 보고 있던 경우에만 따라갑니다.
+const follow=()=>{if(follow.on)$('log').scrollTop=$('log').scrollHeight};
+$('log').addEventListener('scroll',()=>{follow.on=atEnd()},{passive:true});
+function showReads(m,reads,times){const box=$('log'),end=atEnd();
  m.forEach(x=>{const p=$('m'+x.id);if(!p)return;const yes=[],no=[];
   if(x.at>=TRACK_SINCE)['대표','호맨뮤즈','호맨클로드','호맨피클'].filter(n=>!x.name.startsWith(n)).forEach(n=>{const short=n.replace('호맨','');if(!(reads[n]>=x.id))return no.push(short);const t=(times[n]||[]).find(v=>v[0]>=x.id);yes.push(short+(t&&t[1]?' '+t[1]:''))});
   const s=x.at<TRACK_SINCE?'읽음 기록 없음':[yes.length?'읽음: '+yes.join(' · '):'',no.length?'안 읽음: '+no.join('·'):''].filter(Boolean).join(' | ');
@@ -348,7 +353,7 @@ const ordered=rooms=>{let o=[];try{o=JSON.parse(localStorage.getItem('roomOrder'
  box.addEventListener('touchmove',e=>{if(drag)e.preventDefault()},{passive:false});
  box.addEventListener('contextmenu',e=>e.preventDefault())}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
-function go(id){disarm();dropShot();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
+function go(id){disarm();dropShot();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();follow.on=true;load()}
 async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+(!GUEST&&$('me').value==='대표'&&!document.hidden?'&seen=1':''));if(GUEST&&r.status===404){if(my!==turn)return;$('log').replaceChildren();$('doors').replaceChildren();$('topic').textContent='';$('f').hidden=true;$('err').textContent='이 초대 링크는 더 이상 쓸 수 없어요.';return}if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now,events:days=[],gym:sets}=await r.json();if(!GUEST){events=days;showCal();$('gym').hidden=!sets;if(sets){gym=sets;showGym()}}if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  $('ren').hidden=!bossCheck||$('me').value!=='대표';
@@ -370,12 +375,15 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
  const max=m.length?m[m.length-1].id:0;
  if(seen!==null)m.filter(x=>x.id>seen).forEach(x=>{const a=who(x);if(a){a.say=clean(x.text).replace(/^\[[^\]]*\]\s*/,'');a.until=Date.now()+12000}});
  seen=max;const k=m.length+':'+max;
- if(k!==sig){sig=k;const box=$('log'),end=box.scrollHeight-box.scrollTop-box.clientHeight<60||!box.children.length;
-  box.replaceChildren(...m.map(x=>{const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className=x.name==='텔레그램'?'m tg':'m';b.textContent=(a&&!x.name.includes('미확인')?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';b.prepend(avatar(x,a));p.id='m'+x.id;if(x.verified){const v=el('span','✔ 대표 확인');v.className='v';b.append(v)}const t=x.name==='텔레그램'?cards(x.text,()=>{if(end)box.scrollTop=box.scrollHeight}):linked('div',x.text.replace(PHOTO,'').replace(x.name.startsWith('손님')?/^$/:/^\[호맨피클\]\s*/,'').trim());t.className='tx';const pics=[...x.text.matchAll(PHOTO)].map(v=>{const i=document.createElement('img');i.src=base+'/photo?id='+v[1];i.alt='첨부 사진';i.loading='lazy';i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};i.onload=()=>{if(end)box.scrollTop=box.scrollHeight};i.onerror=()=>i.replaceWith(el('small','📷 사진을 불러오지 못했어요'));return i});p.append(b,...pics,t);return p}));
+ if(k!==sig){sig=k;const box=$('log'),end=atEnd()||!box.children.length;
+  // 다시 그려도 읽던 글이 그 자리에 있도록 기억하고, 바뀌지 않은 글은 그대로 씁니다.
+  const old=new Map([...box.children].map(c=>[c.id,c])),top=box.getBoundingClientRect().top,held=end?null:[...box.children].find(c=>c.getBoundingClientRect().bottom>top),gap=held&&held.getBoundingClientRect().top-top;
+  box.replaceChildren(...m.map(x=>{const same=JSON.stringify([x.name,x.at,x.text,!!x.verified]),was=old.get('m'+x.id);if(was&&was.dataset.k===same)return was;const p=document.createElement('div'),b=document.createElement('b'),a=who(x);p.className=x.name==='텔레그램'?'m tg':'m';b.textContent=(a&&!x.name.includes('미확인')?a.n:x.name)+(x.at?' '+x.at.slice(5,16):'');b.style.color=a?a.color:'#3a2410';b.prepend(avatar(x,a));p.id='m'+x.id;p.dataset.k=same;if(x.verified){const v=el('span','✔ 대표 확인');v.className='v';b.append(v)}const t=x.name==='텔레그램'?cards(x.text,follow):linked('div',x.text.replace(PHOTO,'').replace(x.name.startsWith('손님')?/^$/:/^\[호맨피클\]\s*/,'').trim());t.className='tx';const pics=[...x.text.matchAll(PHOTO)].map(v=>{const i=document.createElement('img');i.src=base+'/photo?id='+v[1];i.alt='첨부 사진';i.loading='lazy';i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};i.onload=follow;i.onerror=()=>i.replaceWith(el('small','📷 사진을 불러오지 못했어요'));return i});p.append(b,...pics,t);return p}));
   // 긴 글은 4줄만 보여주고 '더 보기'로 펼친다
-  [...box.children].forEach(p=>{const t=p.lastChild;if(p.classList.contains('tg'))return;if(opened.has(p.id))p.classList.add('open');else if(t.scrollHeight<=t.clientHeight+2)return;
-   const more=el('button',opened.has(p.id)?'접기':'더 보기');more.type='button';more.className='more';more.onclick=()=>{const on=p.classList.toggle('open');on?opened.add(p.id):opened.delete(p.id);more.textContent=on?'접기':'더 보기'};p.append(more)});
-  if(end)box.scrollTop=box.scrollHeight}
+  [...box.children].forEach(p=>{const t=p.querySelector('.tx');if(p.classList.contains('tg')||p.querySelector('.more'))return;if(opened.has(p.id))p.classList.add('open');else if(t.scrollHeight<=t.clientHeight+2)return;
+   const more=el('button',opened.has(p.id)?'접기':'더 보기');more.type='button';more.className='more';more.onclick=()=>{const on=p.classList.toggle('open');on?opened.add(p.id):opened.delete(p.id);more.textContent=on?'접기':'더 보기'};t.after(more)});
+  if(end)box.scrollTop=box.scrollHeight;else{const h=held&&$(held.id);if(h)box.scrollTop+=h.getBoundingClientRect().top-box.getBoundingClientRect().top-gap}
+  follow.on=atEnd()}
  if(!GUEST){showReads(m,reads,readTimes)}
 }catch(e){if(my!==turn)return;$('err').textContent='서버에서 대화를 불러오지 못했어요. 주소의 룸키를 확인해 주세요. 잠든 서버라면 1분쯤 걸려요.'}
  // 화면이 안 보이는 동안에는 다시 읽지 않고, 다시 보이면 바로 한 번 읽습니다.
