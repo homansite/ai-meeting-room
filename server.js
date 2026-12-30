@@ -124,6 +124,34 @@ async function addEvent(event) {
   if (ok) events.push(event);
   return ok;
 }
+// 운동 기록은 노션 '운동 기록' 페이지에 한 건당 한 줄(JSON)로 저장합니다. 손님에게는 보내지 않습니다.
+const GYM = '운동 기록', CATS = ['유산소', '등', '가슴', '어깨', '하체', '팔', '코어', '기타'];
+let gymPage, gym = [];
+function parseWorkout(v) {
+  const base = parseEvent({ date: v?.date, title: v?.name });
+  if (!base || !CATS.includes(v.cat)) return null;
+  const out = { date: base.date, cat: v.cat, name: base.title.slice(0, 40) };
+  for (const [k, max] of [['kg', 1000], ['reps', 1000], ['sets', 100], ['km', 1000], ['min', 1440]]) {
+    if (v[k] === undefined || v[k] === null || v[k] === '') continue;
+    const n = Number(v[k]);
+    if (!Number.isFinite(n) || n < 0 || n > max) return null;
+    out[k] = n;
+  }
+  const memo = String(v.memo || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (memo) out.memo = memo;
+  return out.reps || out.km || out.min ? out : null;
+}
+async function addWorkout(item) {
+  if (gym.length >= 5000) return false;
+  let ok = !(TOKEN && ROOT);
+  await store(async () => {
+    gymPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: GYM } }] } } })).id;
+    await notion('PATCH', `blocks/${gymPage}/children`, { children: [paragraph(chunks(JSON.stringify(item)))] });
+    ok = true;
+  });
+  if (ok) gym.push(item);
+  return ok;
+}
 // 노션에는 방마다 "[회의실 번호] 제목" 하위 페이지 하나를 씁니다.
 async function ensurePage(room) {
   if (room.page) return room.page;
@@ -163,6 +191,10 @@ async function restore() {
     if (p.type === 'child_page' && p.child_page.title === CAL) {
       calPage = p.id;
       events = (await children(p.id)).map(b => { try { return parseEvent(JSON.parse(plain(text(b)))); } catch { return null; } }).filter(Boolean);
+    }
+    if (p.type === 'child_page' && p.child_page.title === GYM) {
+      gymPage = p.id;
+      gym = (await children(p.id)).map(b => { try { return parseWorkout(JSON.parse(plain(text(b)))); } catch { return null; } }).filter(Boolean);
     }
     if (p.type === 'child_page' && p.child_page.title === OPEN) {
       openPage = p.id;
@@ -566,7 +598,7 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/events` && req.method === 'POST') {
       let key = '', j;
@@ -576,6 +608,14 @@ const server = http.createServer((req, res) => {
       try { j = parseEvent(JSON.parse(body)); } catch {}
       if (!j) return send(400, '{}');
       return await addEvent(j) ? send(200, '{}') : send(500, '{}');
+    }
+    if (path === `/${KEY}/workouts` && req.method === 'POST') {
+      let key = '', j;
+      try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
+      if (!isBoss(key)) return send(403, '{}');
+      try { j = parseWorkout(JSON.parse(body)); } catch {}
+      if (!j) return send(400, '{}');
+      return await addWorkout(j) ? send(200, '{}') : send(500, '{}');
     }
     if (path === `/${KEY}/photo`) {
       if (req.method !== 'POST') {
