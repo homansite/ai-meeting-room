@@ -407,12 +407,57 @@ function lastActive() {
   return out;
 }
 // HTTP로 읽는 AI용: name이나 since를 보내면 새 글만 줍니다.
+// 텔레그램 모음(대표 #11·#12): 공개 채널 미리보기에서 새 글의 첫 줄과 원문 링크만 '텔레그램' 방에 옮깁니다.
+const TG_NAME = '텔레그램', TG_BASE = process.env.TG_BASE || 'https://t.me/s/';
+const TG_CHANNELS = ['YeouidoStory2', 'blockmedia', 'mainnews', 'gaoshoukorea', 'realtime_stock_news', 'happyinvestrichproject', 'dealcatch_kr'];
+const decode = t => t.replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ' '; } }).replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const oneLine = (t, n) => decode(t.replace(/<br\s*\/?>/g, '\n').replace(/<[^>]*>/g, '')).split('\n').map(v => v.replace(/\s+/g, ' ').trim()).find(Boolean)?.replaceAll('[[', '[').slice(0, n) || '';
+function parseChannel(html, channel) {
+  const name = oneLine((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '', 30) || channel;
+  const posts = html.split('data-post="').slice(1).map(part => {
+    const id = part.match(/^[\w]+\/(\d+)"/), body = part.match(/<div class="tgme_widget_message_text js-message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    return id && body && { id: +id[1], head: oneLine(body[1], 90) };
+  }).filter(v => v && v.head);
+  return { name, posts };
+}
+let tgBusy = false, tgWarned = false;
+async function importTelegram() {
+  const room = rooms.find(r => r.title === TG_NAME);
+  if (!room || tgBusy) return;
+  tgBusy = true;
+  try {
+    // 이미 옮긴 마지막 글 번호는 방의 기록에서 찾습니다. 따로 저장하지 않습니다.
+    const seen = {};
+    for (const m of room.log) if (m.name === TG_NAME) for (const [, c, n] of m.text.matchAll(/https:\/\/t\.me\/(\w+)\/(\d+)/g)) seen[c] = Math.max(seen[c] || 0, +n);
+    const lines = [], failed = [];
+    let full = false;
+    for (const channel of TG_CHANNELS) {
+      let found;
+      try {
+        const r = await fetch(TG_BASE + channel, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+        found = r.ok ? parseChannel((await r.text()).slice(0, 3000000), channel) : null;
+      } catch {}
+      if (!found?.posts.length) { failed.push(channel); continue; }
+      // 채널마다 한 번에 새 글 3건까지만 옮깁니다.
+      for (const p of found.posts.filter(p => p.id > (seen[channel] || 0)).slice(-3)) {
+        const line = `[${found.name}] ${p.head}\nhttps://t.me/${channel}/${p.id}`;
+        if (full || lines.join('\n').length + line.length > 3600) full = true; else lines.push(line);
+      }
+    }
+    const note = failed.length && !tgWarned ? `\n\n웹 미리보기로 못 읽은 채널: ${failed.join(', ')}` : '';
+    if (!lines.length && !note) return;
+    tgWarned ||= !!note;
+    await add(room, TG_NAME, `텔레그램 새 글 ${lines.length}건 (외부 채널 글, 확인되지 않은 정보)\n` + lines.join('\n') + note);
+  } finally { tgBusy = false; }
+}
+// AI에게는 모음의 첫 줄만 보내 사용량을 아낍니다.
+const slim = m => m.name === TG_NAME ? { ...m, text: m.text.split('\n')[0] + ' (본문 생략)' } : m;
 function readHttp(room, q) {
   const name = q.get('name') ? fixName(q.get('name'), '') : '', who = AIS.includes(name) ? name : '';
   const since = /^\d+$/.test(q.get('since') || '') ? +q.get('since') : undefined;
   const last = since ?? (who ? reads[room.id]?.[who] : undefined);
   if (!who && since === undefined) return JSON.stringify(room.log);
-  const out = JSON.stringify(last !== undefined && last <= room.log.length ? room.log.filter(m => m.id > last) : room.log.slice(-30));
+  const out = JSON.stringify((last !== undefined && last <= room.log.length ? room.log.filter(m => m.id > last) : room.log.slice(-30)).map(who ? slim : m => m));
   if (who) { markRead(room, who, room.log.length); count(who, out.length); }
   return out;
 }
@@ -425,7 +470,7 @@ function readUpdates(q) {
   for (const room of rooms) {
     const last = since.get(room.id) ?? (who ? reads[room.id]?.[who] : undefined);
     const messages = last !== undefined && last <= room.log.length ? room.log.filter(m => m.id > last) : room.log.slice(-30);
-    if (last === undefined || messages.length) found.push({ id: room.id, title: room.title, last: room.log.length, messages });
+    if (last === undefined || messages.length) found.push({ id: room.id, title: room.title, last: room.log.length, messages: messages.map(slim) });
   }
   const out = JSON.stringify({ rooms: found });
   if (who) {
@@ -441,7 +486,7 @@ function read(room, a) {
   const last = since !== undefined ? since : known ? reads[room.id]?.[who] : undefined;
   // 기록보다 방의 글이 적으면(초기화) 전체 읽기로 돌아갑니다.
   const fresh = !full && last !== undefined && last <= room.log.length, after = fresh ? room.log.filter(m => m.id > last) : [];
-  const messages = fresh ? after.slice(0, 30) : room.log.slice(-30);
+  const messages = (fresh ? after.slice(0, 30) : room.log.slice(-30)).map(slim);
   const upto = messages.length ? messages[messages.length - 1].id : Math.min(last || 0, room.log.length);
   const out = { room: { id: room.id, title: room.title, topic: room.topic }, messages, last: upto };
   if (after.length > 30) out.more = `새 글이 ${after.length - 30}개 더 있어요. 다시 읽어 주세요.`;
@@ -470,7 +515,7 @@ async function add(room, name, body, verified = false, guest = false) {
   const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000), ...(verified && { verified: true }) };
   room.log.push(item);
   // 대표 본인 글은 알리지 않습니다.
-  if (!who.includes('대표')) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.length - reads[r.id]['대표'] : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
+  if (!who.includes('대표') && who !== TG_NAME) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.length - reads[r.id]['대표'] : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
   await store(() => save(room, item));
   return item.id;
 }
@@ -696,4 +741,10 @@ const server = http.createServer((req, res) => {
     catch (e) { console.error('불러오기 실패:', e.message); if (i === 3) { saving = 'error'; store = async () => {}; break; } }
   }
   server.listen(PORT, () => console.log(`회의실: http://localhost:${PORT}/${KEY}\nMCP 경로: /mcp/${KEY}`));
+  // 노션이 연결된 실제 서버에서만 가져옵니다(로컬 시험은 TG_BASE로).
+  if (saving !== 'error' && (TOKEN && ROOT || process.env.TG_BASE)) {
+    const run = () => importTelegram().catch(e => console.error('텔레그램 가져오기 실패:', e.message));
+    setTimeout(run, +process.env.TG_FIRST || 30000);
+    setInterval(run, +process.env.TG_EVERY || 30 * 60000);
+  }
 })().catch(e => { console.error(e.message); process.exit(1); });
