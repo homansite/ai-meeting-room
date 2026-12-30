@@ -676,8 +676,13 @@ async function guest(req, res, send, room, token, sub, q, body) {
   return send(404, '{}');
 }
 const server = http.createServer((req, res) => {
-  const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'referrer-policy': 'no-referrer' }); res.end(body); };
-  const [path, query] = req.url.split('?'), q = new URLSearchParams(query);
+  const send = (code, body, type = 'application/json') => {
+    // 단축어가 틀린 주소로 보내면 {} 대신 읽어 줄 수 있는 말로 알립니다.
+    if (code === 404 && req.method === 'POST' && /room=/i.test(req.url)) { body = '주소가 맞지 않아 남기지 못했어요.'; type = 'text/plain'; }
+    res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'referrer-policy': 'no-referrer' }); res.end(body); };
+  let [path, query] = req.url.split('?');
+  if (req.method === 'POST') path = path.replace(/\/{2,}/g, '/').replace(/\/messages\/$/, '/messages');
+  const q = new URLSearchParams(query);
   const chunks = [];
   let size = 0;
   const limit = path === `/${KEY}/photo` && req.method === 'POST' ? PHOTO_MAX : 20000;
@@ -799,9 +804,10 @@ const server = http.createServer((req, res) => {
       const out = readUpdates(q);
       return out ? send(200, out) : send(400, '{}');
     }
+    // 단축어 주소의 사소한 차이(끝의 /, 겹친 /, Auto)는 받아 줍니다(대표 AI방 #59).
     if (path === `/${KEY}/messages`) {
       // room=auto: 단축어가 받아쓴 말에서 방을 고릅니다. 답은 읽어 주기 좋게 한 줄만 보냅니다.
-      if (req.method === 'POST' && q.get('room') === 'auto') {
+      if (req.method === 'POST' && (q.get('room') || '').trim().toLowerCase() === 'auto') {
         let key = '';
         try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
         if (key && BOSS && !isBoss(key)) return send(403, '비밀번호가 맞지 않아 남기지 못했어요.', 'text/plain');
