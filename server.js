@@ -784,7 +784,7 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.quiet && !m.name.startsWith('대표')).length })), messages: r.title === TG_NAME ? r.log.slice(-60) : r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => { const fresh = rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.quiet && !m.name.startsWith('대표')), feed = fresh.filter(m => m.name === TG_NAME).length; return { ...x, unread: fresh.length - feed, ...(feed && { feed }) }; }), messages: r.title === TG_NAME ? r.log.slice(-60) : r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/events` && req.method === 'POST') {
       let key = '', j;
