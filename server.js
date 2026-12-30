@@ -424,12 +424,20 @@ const TG_NAME = '텔레그램', TG_BASE = process.env.TG_BASE || 'https://t.me/s
 const TG_CHANNELS = ['YeouidoStory2', 'blockmedia', 'mainnews', 'gaoshoukorea', 'realtime_stock_news', 'happyinvestrichproject', 'dealcatch_kr'];
 const decode = t => t.replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ' '; } }).replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const plainPost = (t, n) => { const s = decode(t.replace(/<br\s*\/?>/g, '\n').replace(/<[^>]*>/g, '')).split('\n').map(v => v.replace(/[^\S\n]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().replaceAll('[[', '['); return s.length > n ? s.slice(0, n) + '…' : s; };
+// 대표 #34: 링크 미리보기(제목·요약)와 사진 주소도 함께 옮깁니다. 사진은 저장하지 않고 https 주소만 적습니다.
+const httpsUrl = v => { const u = decode(v || ''); return /^https:\/\/[!#-&*-;=?-~]+$/.test(u) ? u : ''; };
 function parseChannel(html, channel) {
   const name = plainPost((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '', 30) || channel;
   const posts = html.split('data-post="').slice(1).map(part => {
-    const id = part.match(/^[\w]+\/(\d+)"/), body = part.match(/<div class="tgme_widget_message_text js-message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
-    return id && body && { id: +id[1], text: plainPost(body[1], 1100) };
-  }).filter(v => v && v.text);
+    const id = part.match(/^[\w]+\/(\d+)"/); if (!id) return null;
+    const pick = (cls, n) => plainPost((part.match(new RegExp(`<div class="${cls}"[^>]*>([\\s\\S]*?)</div>`)) || [])[1] || '', n);
+    const body = pick('tgme_widget_message_text js-message_text[^"]*', 600);
+    const title = pick('link_preview_title', 120), desc = pick('link_preview_description', 220);
+    const tag = (part.match(/<(?:a|i) class="(?:tgme_widget_message_photo_wrap|link_preview_right_image|link_preview_image|link_preview_video_thumb)\b[^>]*>/) || [])[0] || '';
+    const image = httpsUrl((tag.match(/background-image:url\('([^']+)'\)/) || [])[1]);
+    const text = [body, title && '▸ ' + title, desc, image && '사진 ' + image].filter(Boolean).join('\n');
+    return text && { id: +id[1], text };
+  }).filter(Boolean);
   return { name, posts };
 }
 let tgBusy = false, tgWarned = false;
