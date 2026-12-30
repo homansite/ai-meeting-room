@@ -569,6 +569,50 @@ async function add(room, name, body, verified = false, guest = false) {
   if (room.title !== '뉴스') await store(() => save(room, item));
   return item.id;
 }
+// 말로 남긴 운동 메모를 표 줄로 바꿉니다(대표 AI방 #87). 종목 목록은 page.html의 BASIC과 같습니다.
+const EXERCISES = {'가슴':['벤치프레스','인클라인 벤치프레스','덤벨 벤치프레스','인클라인 덤벨프레스','체스트프레스 머신','펙덱 플라이','덤벨 플라이','케이블 크로스오버','딥스','푸시업'],'등':['렛풀다운','시티드 로우','바벨 로우','덤벨 로우','티바 로우','데드리프트','풀업','어시스트 풀업','암풀다운','백 익스텐션'],'하체':['스쿼트','프론트 스쿼트','레그프레스','핵 스쿼트','런지','불가리안 스플릿 스쿼트','레그익스텐션','레그컬','루마니안 데드리프트','힙 쓰러스트','카프 레이즈'],'어깨':['숄더프레스','덤벨 숄더프레스','오버헤드 프레스','사이드 레터럴 레이즈','프론트 레이즈','리어 델트 플라이','페이스 풀','업라이트 로우','슈러그'],'팔':['바벨컬','덤벨컬','해머컬','프리처컬','케이블 컬','케이블 푸시다운','오버헤드 익스텐션','라잉 트라이셉스 익스텐션','클로즈그립 벤치프레스'],'유산소':['러닝','걷기','사이클','실내자전거','로잉머신','일립티컬','천국의 계단','줄넘기','수영','등산']};
+const ALIAS = { 런닝: '러닝', 런닝머신: '러닝', 러닝머신: '러닝', 턱걸이: '풀업', 랫풀다운: '렛풀다운' };
+// 조금이라도 못 알아듣는 말이 있으면 null: 틀린 기록을 지어 넣지 않습니다.
+function spokenWorkout(text) {
+  let t = text.trim().replace(/[.!~]+$/, ''), date = kst().slice(0, 10);
+  if (/그제|그저께|내일|\d+\s*월|\d+\s*일(?!립)/.test(t)) return null;
+  if (/어제/.test(t)) date = new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
+  t = t.replace(/어제|오늘|운동\s*(?:기록|메모)/g, ' ').trim();
+  const known = new Map();
+  for (const [cat, names] of Object.entries(EXERCISES)) for (const n of names) known.set(n.replace(/\s/g, ''), { name: n, cat });
+  for (const v of gym) if (!known.has(v.name.replace(/\s/g, ''))) known.set(v.name.replace(/\s/g, ''), { name: v.name, cat: v.cat });
+  for (const [from, to] of Object.entries(ALIAS)) if (known.has(to)) known.set(from, known.get(to));
+  const names = [...known.keys()].sort((a, b) => b.length - a.length).map(n => [...n].map(c => c.replace(/[.*+?^${}()|[\]\\]/, '\\$&')).join('\\s*'));
+  const found = [...t.matchAll(new RegExp(names.join('|'), 'g'))];
+  if (!found.length || t.slice(0, found[0].index).replace(/[\s,]/g, '')) return null;
+  const items = [];
+  for (let i = 0; i < found.length; i++) {
+    const { name, cat } = known.get(found[i][0].replace(/\s/g, '')), cardio = cat === '유산소';
+    const seg = t.slice(found[i].index + found[i][0].length, found[i + 1]?.index ?? t.length);
+    const token = /(\d+(?:\.\d+)?)\s*(?:kg|킬로그램|키로그램)?\s*(?:x|×|\*|곱하기)\s*(\d+)|(\d+(?:\.\d+)?)\s*(킬로미터|키로미터|km|킬로그램|키로그램|kg|킬로|키로|세트|셋트|회|개|번|분)?/gi;
+    if (seg.replace(token, ' ').replace(/씩|하고|그리고|했어요|했어|했음|[\s,·/]/g, '')) return null;
+    let kg, km, min, sets; const rows = [];
+    const row = reps => { rows.push({ kg, reps, sets: sets || 1 }); sets = undefined; };
+    for (const m of seg.matchAll(token)) {
+      if (m[1]) { if (cardio) return null; kg = +m[1]; row(+m[2]); continue; }
+      const n = +m[3], u = (m[4] || '').toLowerCase();
+      if (cardio) {
+        if (u === '분') min = n; else if (/km|미터|킬로$|키로$/.test(u)) km = n; else return null;
+      } else if (/kg|그램|킬로$|키로$/.test(u)) kg = n;
+      else if (u === '세트' || u === '셋트') { if (rows.length && !sets) rows.at(-1).sets = n; else sets = n; }
+      else if (u === '분' || /km|미터/.test(u) || n > (u ? 100 : 50) || !Number.isInteger(n)) return null;  // 단위 없는 큰 수는 무게일 수 있어 넣지 않습니다.
+      else row(n);
+    }
+    if (cardio) { if (!km && !min) return null; items.push({ date, cat, name, km, min }); continue; }
+    if (!rows.length || sets) return null;
+    for (const r of rows) {
+      const last = items.at(-1);
+      if (last && last.name === name && last.kg === r.kg && last.reps === r.reps) last.sets += r.sets; else items.push({ date, cat, name, ...r });
+    }
+  }
+  const out = items.map(parseWorkout);
+  return out.length && out.length <= 30 && out.every(Boolean) ? out : null;
+}
 // 음성으로 "회의실 AI방에 남겨줘 ..."라고 하면 말한 방을 찾고 명령 부분은 뺍니다(대표 AI방 #41).
 function voiceRoom(text) {
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
@@ -827,8 +871,16 @@ const server = http.createServer((req, res) => {
         try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
         if (key && BOSS && !isBoss(key)) return send(403, '비밀번호가 맞지 않아 남기지 못했어요.', 'text/plain');
         if (!body.trim()) return send(400, '받아쓴 내용이 없어요.', 'text/plain');
-        const v = voiceRoom(body);
+        const v = voiceRoom(body), memo = /^\s*운동\s*(?:기록|메모)[\s,.:]*/, log = !v.found && memo.test(body) && rooms.find(r => r.title === '운동');
+        if (log) Object.assign(v, { room: log, text: body.replace(memo, '').trim() || body.trim(), found: true });
         await add(v.room, '대표', v.text, isBoss(key));
+        // 운동방으로 온 확인된 대표의 말은 표에도 넣습니다.
+        if (v.room.title === '운동' && isBoss(key)) {
+          const items = spokenWorkout(v.text);
+          if (!items) return send(200, '운동방에 남겼지만 표에는 못 넣었어요. 풀업 5회 4회 3회처럼 말해 주세요.', 'text/plain');
+          if (!await addWorkouts(items)) return send(200, '운동방에 남겼지만 표 저장에 실패했어요.', 'text/plain');
+          return send(200, `운동 표에 ${items.length}줄 넣었어요. ${[...new Set(items.map(x => x.name))].join(', ')}.`, 'text/plain');
+        }
         return send(200, `${v.found ? '' : '방 이름을 못 찾아 '}${v.room.title}방에 남겼어요.`, 'text/plain');
       }
       if (!room) return send(404, '{}');
