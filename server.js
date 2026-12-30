@@ -176,6 +176,14 @@ async function editWorkout(old, item) {
   if (ok) { for (const k of Object.keys(old)) if (k !== 'id') delete old[k]; Object.assign(old, item); }
   return ok;
 }
+// 운동 기록 삭제(대표 승인). 노션 줄은 휴지통으로 가서 되살릴 수 있습니다.
+async function removeWorkout(old) {
+  let ok = !(TOKEN && ROOT);
+  await store(async () => { await notion('DELETE', `blocks/${old.id}`); ok = true; });
+  const i = gym.indexOf(old);
+  if (ok && i >= 0) gym.splice(i, 1);
+  return ok;
+}
 // 일정 수정은 그 줄만 바꿉니다. 저장에 성공해야 화면도 바뀝니다.
 async function editEvent(old, event) {
   let ok = !(TOKEN && ROOT);
@@ -742,6 +750,13 @@ const server = http.createServer((req, res) => {
       let key = '', j;
       try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
       if (!isBoss(key)) return send(403, '{}');
+      let gone;
+      try { const v = JSON.parse(body); if (v?.remove === true) gone = String(v.id); } catch {}
+      if (gone !== undefined) {
+        const old = gym.find(v => v.id === gone);
+        if (!old) return send(404, '{}');
+        return await removeWorkout(old) ? send(200, '{}') : send(500, '{}');
+      }
       let id;
       try { const v = JSON.parse(body); id = v?.id; j = (Array.isArray(v) ? v : [v]).map(parseWorkout); } catch {}
       if (!j?.length || j.length > 30 || !j.every(Boolean)) return send(400, '{}');

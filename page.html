@@ -282,7 +282,7 @@ function showGym(){$('gymcats').replaceChildren(...CATS.map(c=>{const b=el('butt
  if(!list.length)rows.push(el('div','이 주에는 기록이 없어요.'));else{
   rows.push(el('div','운동 '+t.days+'일 · 거리 '+num(t.km)+'km'+diff(t.km,p.km,'km')+' · 시간 '+num(t.min)+'분'+diff(t.min,p.min,'분')));
   for(const[c,v]of Object.entries(t.cat))if(v)rows.push(el('div',c+' 볼륨 '+num(v)+'kg'+diff(v,p.cat[c],'kg')));
-  rows.push(el('h2','기록'),...list.map(v=>{const d=el('div',v.date.slice(5)+' · '+v.cat+' · '+v.name+' '+amount(v)+(v.memo?' · '+v.memo:'')),x=el('button','수정');x.type='button';x.className='gymedit';x.onclick=()=>editRec(v);d.append(' ',x);return d}));
+  rows.push(el('h2','기록'),...list.map(v=>{const d=el('div',v.date.slice(5)+' · '+v.cat+' · '+v.name+' '+amount(v)+(v.memo?' · '+v.memo:'')),x=el('button','수정');x.type='button';x.className='gymedit';x.onclick=()=>editRec(v);const del=el('button','삭제');del.type='button';del.className='gymedit';del.onclick=()=>removeRec(v,del);d.append(' ',x,' ',del);return d}));
   rows.push(el('h2','다음 주 제안'),...Object.entries(t.ex).map(([n,e])=>el('div',nextGoal(n,e))),el('div','통증이나 피로가 있으면 올리지 말고 유지하거나 줄이세요.'))}
  $('gymsum').replaceChildren(...rows)}
 $('gymprev').onclick=()=>{gymShift--;showGym()};$('gymnext').onclick=()=>{gymShift++;showGym()};
@@ -344,6 +344,8 @@ $('gymsave').onclick=async()=>{const items=[],ids=[],day=$('gymday').value||iso(
  if(items.length>30){$('gymmsg').textContent='한 번에 30줄까지 저장할 수 있어요. 나눠서 저장해 주세요.';return}
  if(!items.length){$('gymmsg').textContent='채운 칸이 없어요.';return}
  if(await sendGym(items,$('gymsave'))){ids.forEach(id=>{delete gymDraft[id];gymPicked.delete(id)});tableKey='';gymShift=0;while(day<weekOf(gymShift)[0])gymShift--;$('gymmsg').textContent=day.slice(5)+' 기록으로 '+ids.length+'개 종목을 저장했어요.';load()}};
+async function removeRec(v,button){if(!confirm(v.date.slice(5)+' '+v.name+' '+amount(v)+'\n이 기록을 삭제할까요?'))return;
+ if(await sendGym({id:v.id,remove:true},button)){if(editing?.id===v.id)endEdit();$('gymmsg').textContent='삭제했어요.';load()}else $('gymmsg').scrollIntoView({block:'nearest'})}
 const FIELDS=['name','kg','reps','sets','km','min','memo'];
 function editRec(v){editing=v;gymCat=v.cat;$('gymfree').open=true;for(const k of FIELDS)$('gym'+k).value=v[k]??'';$('gymdate').value=v.date;$('gymok').textContent='수정 저장';$('gymcancel').hidden=false;showGym();$('gymfree').scrollIntoView({block:'nearest'})}
 function endEdit(){editing=null;for(const k of FIELDS)$('gym'+k).value='';$('gymdate').value=iso(new Date());$('gymok').textContent='기록 저장';$('gymcancel').hidden=true}
