@@ -8,6 +8,14 @@ const TOKEN = process.env.NOTION_TOKEN;
 const BOSS = (process.env.BOSS_KEY || '').trim();
 const sha = v => crypto.createHash('sha256').update(v).digest();
 const isBoss = v => !!BOSS && crypto.timingSafeEqual(sha(v), sha(BOSS));
+// 보안 1단계(대표 승인): 대표 비밀번호를 10분 안에 5번 틀리면 그 접속 주소를 10분 막습니다. 주소를 바꿔 가며 시도하면 전체를 막습니다.
+const FAIL_MS = 10 * 60000, fails = new Map(), recent = who => { const list = (fails.get(who) || []).filter(t => Date.now() - t < FAIL_MS); list.length ? fails.set(who, list) : fails.delete(who); return list; };
+const locked = who => recent(who).length >= 5 || recent('*').length >= 100;
+function failed(who) {
+  if (fails.size > 5000) for (const k of fails.keys()) recent(k);
+  for (const k of [who, '*']) fails.set(k, [...recent(k), Date.now()]);
+}
+const clientIp = req => String(req.headers['cf-connecting-ip'] || req.headers['true-client-ip'] || (req.headers['x-forwarded-for'] || '').split(',')[0] || req.socket.remoteAddress).trim().slice(0, 60);
 // 페이지 ID 또는 페이지 링크 전체를 넣어도 됩니다.
 const ROOT = ((process.env.NOTION_PAGE_ID || '').split('?')[0].replace(/-/g, '').match(/[0-9a-f]{32}/i) || [])[0];
 let saving = TOKEN && ROOT ? 'on' : 'off', queue = Promise.resolve();
@@ -657,6 +665,22 @@ const server = http.createServer((req, res) => {
     const [, token, sub = ''] = path.match(/^\/([\w-]{24})(\/.*)?$/) || [];
     const invited = BOSS && token && token !== KEY && rooms.find(r => r.guest && guestToken(r) === token);
     if (invited) return await guest(req, res, send, invited, token, sub, q, body);
+    const tried = String(req.headers['x-boss-key'] || '');
+    if (BOSS && tried && path.startsWith(`/${KEY}/`)) {
+      const ip = clientIp(req);
+      // 막힌 동안에는 맞는 비밀번호도 받지 않아야 계속 맞혀 볼 수 없습니다.
+      if (locked(ip)) return send(429, '{"error":"locked"}');
+      let value = '';
+      try { value = decodeURIComponent(tried).trim(); } catch {}
+      if (value && !isBoss(value)) failed(ip);
+    }
+    // 전체 백업: 대표 비밀번호로만 받습니다. 룸키·비밀번호·초대 링크·알림 구독은 넣지 않습니다.
+    if (path === `/${KEY}/backup` && req.method === 'GET') {
+      let key = '';
+      try { key = decodeURIComponent(tried).trim(); } catch {}
+      if (!isBoss(key)) return send(403, '{}');
+      return send(200, JSON.stringify({ made: kst(), rooms: rooms.map(r => ({ id: r.id, title: r.title, topic: r.topic, open: !!r.guest, messages: r.log })), events, workouts: gym }));
+    }
     if ((path === `/${KEY}` || path === `/${KEY}/`) && req.method === 'GET') return send(200, page, 'text/html');
     if (path === `/${KEY}/manifest.json`) return send(200, manifest, 'application/manifest+json');
     if (path === `/${KEY}/icon.png`) { res.writeHead(200, { 'content-type': 'image/png' }); return res.end(icon); }
