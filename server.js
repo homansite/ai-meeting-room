@@ -43,7 +43,8 @@ function board() {
   for (const r of rooms) {
     const x = extra[r.id] = { stage: '', deadline: null };
     r.log.forEach((m, i) => {
-      if (isGuest(m)) return;
+      // 외부 채널 글의 #말머리는 현황판에 반영하지 않습니다.
+      if (isGuest(m) || m.name === TG_NAME) return;
       let n = 0;
       for (const line of m.text.split('\n')) {
         const c = line.trim().match(/^#(결정|할\s?일|승인|진행|검증|완료|마감|단계)\s+(.+)$/);
@@ -407,17 +408,17 @@ function lastActive() {
   return out;
 }
 // HTTP로 읽는 AI용: name이나 since를 보내면 새 글만 줍니다.
-// 텔레그램 모음(대표 #11·#12): 공개 채널 미리보기에서 새 글의 첫 줄과 원문 링크만 '텔레그램' 방에 옮깁니다.
+// 텔레그램 모음(대표 #11·#12): 공개 채널 미리보기에서 새 글의 본문과 원문 링크를 '텔레그램' 방에 옮깁니다.
 const TG_NAME = '텔레그램', TG_BASE = process.env.TG_BASE || 'https://t.me/s/';
 const TG_CHANNELS = ['YeouidoStory2', 'blockmedia', 'mainnews', 'gaoshoukorea', 'realtime_stock_news', 'happyinvestrichproject', 'dealcatch_kr'];
 const decode = t => t.replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ' '; } }).replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-const oneLine = (t, n) => decode(t.replace(/<br\s*\/?>/g, '\n').replace(/<[^>]*>/g, '')).split('\n').map(v => v.replace(/\s+/g, ' ').trim()).find(Boolean)?.replaceAll('[[', '[').slice(0, n) || '';
+const plainPost = (t, n) => { const s = decode(t.replace(/<br\s*\/?>/g, '\n').replace(/<[^>]*>/g, '')).split('\n').map(v => v.replace(/[^\S\n]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().replaceAll('[[', '['); return s.length > n ? s.slice(0, n) + '…' : s; };
 function parseChannel(html, channel) {
-  const name = oneLine((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '', 30) || channel;
+  const name = plainPost((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || '', 30) || channel;
   const posts = html.split('data-post="').slice(1).map(part => {
     const id = part.match(/^[\w]+\/(\d+)"/), body = part.match(/<div class="tgme_widget_message_text js-message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
-    return id && body && { id: +id[1], head: oneLine(body[1], 90) };
-  }).filter(v => v && v.head);
+    return id && body && { id: +id[1], text: plainPost(body[1], 1100) };
+  }).filter(v => v && v.text);
   return { name, posts };
 }
 let tgBusy = false, tgWarned = false;
@@ -428,9 +429,8 @@ async function importTelegram() {
   try {
     // 이미 옮긴 마지막 글 번호는 방의 기록에서 찾습니다. 따로 저장하지 않습니다.
     const seen = {};
-    for (const m of room.log) if (m.name === TG_NAME) for (const [, c, n] of m.text.matchAll(/https:\/\/t\.me\/(\w+)\/(\d+)/g)) seen[c] = Math.max(seen[c] || 0, +n);
-    const lines = [], failed = [];
-    let full = false;
+    for (const m of room.log) if (m.name === TG_NAME && m.text.startsWith('[')) for (const [, c, n] of m.text.matchAll(/^원문 https:\/\/t\.me\/(\w+)\/(\d+)$/gm)) seen[c] = Math.max(seen[c] || 0, +n);
+    const failed = [];
     for (const channel of TG_CHANNELS) {
       let found;
       try {
@@ -438,16 +438,11 @@ async function importTelegram() {
         found = r.ok ? parseChannel((await r.text()).slice(0, 3000000), channel) : null;
       } catch {}
       if (!found?.posts.length) { failed.push(channel); continue; }
-      // 채널마다 한 번에 새 글 3건까지만 옮깁니다.
-      for (const p of found.posts.filter(p => p.id > (seen[channel] || 0)).slice(-3)) {
-        const line = `[${found.name}] ${p.head}\nhttps://t.me/${channel}/${p.id}`;
-        if (full || lines.join('\n').length + line.length > 3600) full = true; else lines.push(line);
-      }
+      // 채널마다 한 번에 새 글 3건까지, 채널별로 글 하나에 묶어 올립니다.
+      const fresh = found.posts.filter(p => p.id > (seen[channel] || 0)).slice(-3);
+      if (fresh.length) await add(room, TG_NAME, `[${found.name}] 새 글 ${fresh.length}건 · 외부 채널 글(확인되지 않은 정보)\n\n` + fresh.map(p => `${p.text}\n원문 https://t.me/${channel}/${p.id}`).join('\n\n───\n\n'));
     }
-    const note = failed.length && !tgWarned ? `\n\n웹 미리보기로 못 읽은 채널: ${failed.join(', ')}` : '';
-    if (!lines.length && !note) return;
-    tgWarned ||= !!note;
-    await add(room, TG_NAME, `텔레그램 새 글 ${lines.length}건 (외부 채널 글, 확인되지 않은 정보)\n` + lines.join('\n') + note);
+    if (failed.length && !tgWarned) { tgWarned = true; await add(room, TG_NAME, `웹 미리보기로 못 읽은 채널: ${failed.join(', ')}`); }
   } finally { tgBusy = false; }
 }
 // AI에게는 모음의 첫 줄만 보내 사용량을 아낍니다.
@@ -643,7 +638,7 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.title === TG_NAME ? r.log.slice(-60) : r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, gym: r.title.includes('운동') ? gym : undefined, saving, bossCheck: !!BOSS }));
     }
     if (path === `/${KEY}/events` && req.method === 'POST') {
       let key = '', j;
@@ -661,6 +656,11 @@ const server = http.createServer((req, res) => {
       try { j = parseWorkout(JSON.parse(body)); } catch {}
       if (!j) return send(400, '{}');
       return await addWorkout(j) ? send(200, '{}') : send(500, '{}');
+    }
+    // 트레이 프로그램용: 대표가 안 읽은 글 수만 보냅니다. 읽음 표시는 하지 않습니다.
+    if (path === `/${KEY}/unread` && req.method === 'GET') {
+      const list = rooms.map(r => ({ title: r.title, unread: r.log.filter(m => m.id > (reads[r.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })).filter(r => r.unread);
+      return send(200, JSON.stringify({ total: list.reduce((n, r) => n + r.unread, 0), rooms: list }));
     }
     if (path === `/${KEY}/photo`) {
       if (req.method !== 'POST') {
