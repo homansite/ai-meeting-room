@@ -318,25 +318,29 @@ const PHOTO = /\[\[사진:([0-9a-f-]{32,36})\]\]/g, photos = new Map(), PHOTO_MA
 const mime = b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b.length > 8 && b.readUInt32BE(0) === 0x89504e47 ? 'image/png' : null;
 const hidePhotos = t => t.replace(PHOTO, '📷 사진');
 function keep(id, data) { photos.set(id, data); if (photos.size > 20) photos.delete(photos.keys().next().value); }
+// 대표 #78(채팅 승인): 새로 올리는 사진은 노션에 저장하지 않고 1시간 뒤 지웁니다. 서버가 다시 켜지면 그 전에도 사라집니다.
+const PHOTO_TTL = +process.env.PHOTO_TTL || 3600000, temp = new Map();
+function sweepPhotos(room = 0) {
+  let size = room;
+  for (const v of temp.values()) size += v.data.length;
+  // 메모리를 지키려고 모두 합쳐 60MB를 넘으면 오래된 것부터 지웁니다.
+  for (const [id, v] of temp) if (Date.now() - v.at >= PHOTO_TTL || size > 60e6) { temp.delete(id); size -= v.data.length; }
+}
+setInterval(sweepPhotos, Math.min(60000, PHOTO_TTL)).unref();
 async function savePhoto(room, data) {
-  if (!(TOKEN && ROOT)) { const id = crypto.randomUUID(); keep(id, data); return id; }
-  let id = null;
-  await store(async () => {
-    const type = mime(data), page = await ensurePage(room);
-    const up = await notion('POST', 'file_uploads', { filename: 'photo.' + type.slice(6), content_type: type });
-    const form = new FormData();
-    form.append('file', new Blob([data], { type }), 'photo.' + type.slice(6));
-    const r = await fetch(`https://api.notion.com/v1/file_uploads/${up.id}/send`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'notion-version': '2022-06-28' }, body: form, signal: AbortSignal.timeout(20000) });
-    if (!r.ok) throw new Error('Notion ' + r.status);
-    id = (await notion('PATCH', `blocks/${page}/children`, { children: [{ object: 'block', type: 'image', image: { type: 'file_upload', file_upload: { id: up.id } } }] })).results[0].id;
-  });
-  if (id) keep(id, data);
+  sweepPhotos(data.length);
+  const id = crypto.randomUUID();
+  temp.set(id, { data, at: Date.now() });
   return id;
 }
+// 남은 시간(초). 예전에 노션에 저장한 사진은 하루 동안 기기에 둡니다.
+const photoAge = id => temp.has(id) ? Math.max(0, Math.floor((temp.get(id).at + PHOTO_TTL - Date.now()) / 1000)) : 86400;
 // 글에 표시가 남아 있는 사진만 내줍니다. 노션 주소는 1시간이면 만료되어 볼 때 새로 받습니다.
 async function loadPhoto(id) {
   const room = rooms.find(r => r.log.some(m => m.text.includes(`[[사진:${id}]]`)));
   if (!room) return null;
+  sweepPhotos();
+  if (temp.has(id)) return temp.get(id).data;
   if (photos.has(id)) return photos.get(id);
   if (!(TOKEN && ROOT)) return null;
   try {
@@ -553,7 +557,8 @@ async function add(room, name, body, verified = false, guest = false) {
   room.log.push(item);
   // 대표 본인 글은 알리지 않습니다.
   if (!who.includes('대표') && who !== TG_NAME) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.length - reads[r.id]['대표'] : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
-  await store(() => save(room, item));
+  // 대표 #75(채팅 승인): 뉴스방 글은 노션에 저장하지 않습니다. 재시작하면 사라집니다.
+  if (room.title !== '뉴스') await store(() => save(room, item));
   return item.id;
 }
 const str = { type: 'string' }, status = {};
@@ -732,7 +737,7 @@ const server = http.createServer((req, res) => {
       if (req.method !== 'POST') {
         const data = await loadPhoto(String(q.get('id')));
         if (!data) return send(404, '{}');
-        res.writeHead(200, { 'content-type': mime(data), 'cache-control': 'private, max-age=86400', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, { 'content-type': mime(data), 'cache-control': `private, max-age=${photoAge(String(q.get('id')))}`, 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' });
         return res.end(data);
       }
       const data = Buffer.concat(chunks);
@@ -806,6 +811,8 @@ const server = http.createServer((req, res) => {
     try { await restore(); break; }
     catch (e) { console.error('불러오기 실패:', e.message); if (i === 3) { saving = 'error'; store = async () => {}; break; } }
   }
+  // 저장하지 않는 뉴스방은 다시 켜면 글 번호가 줄어듭니다. 읽음 기록이 앞서 있으면 새 글이 읽은 것으로 보이므로 맞춥니다.
+  for (const room of rooms) for (const who of Object.keys(reads[room.id] || {})) if (reads[room.id][who] > room.log.length) reads[room.id][who] = room.log.length;
   server.listen(PORT, () => console.log(`회의실: http://localhost:${PORT}/${KEY}\nMCP 경로: /mcp/${KEY}`));
   // 노션이 연결된 실제 서버에서만 가져옵니다(로컬 시험은 TG_BASE로).
   if (saving !== 'error' && (TOKEN && ROOT || process.env.TG_BASE)) {
