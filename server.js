@@ -565,8 +565,8 @@ async function add(room, name, body, verified = false, guest = false) {
   room.log.push(item);
   // 대표 본인 글은 알리지 않습니다.
   if (!who.includes('대표') && who !== TG_NAME) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.length - reads[r.id]['대표'] : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
-  // 대표 #75(채팅 승인): 뉴스방 글은 노션에 저장하지 않습니다. 재시작하면 사라집니다.
-  if (room.title !== '뉴스') await store(() => save(room, item));
+  // 대표 #75·#92(채팅 승인): 뉴스방은 사람·AI 글만 노션에 저장합니다. 텔레그램 모음은 재시작하면 사라집니다.
+  if (!(room.title === '뉴스' && who === TG_NAME)) await store(() => save(room, item));
   return item.id;
 }
 // 말로 남긴 운동 메모를 표 줄로 바꿉니다(대표 AI방 #87). 종목 목록은 page.html의 BASIC과 같습니다.
