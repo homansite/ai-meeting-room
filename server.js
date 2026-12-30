@@ -576,7 +576,7 @@ function voiceRoom(text) {
     if (head) rest = rest.replace(new RegExp(`[\\s,.]*(?:라고\\s*)?${verb}[\\s.!]*$`), '');
     return { room, text: rest.trim() || t, found: true };
   }
-  return { room: rooms.find(r => r.title === 'AI') || rooms[0], text: t, found: false };
+  return { room: rooms.find(r => r.id === 1) || rooms[0], text: t, found: false };  // 못 알아들으면 설계방(대표 AI방 #44)
 }
 const str = { type: 'string' }, status = {};
 function setStatus(name, text) {
