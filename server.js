@@ -419,7 +419,7 @@ function lastActive() {
   return out;
 }
 // HTTP로 읽는 AI용: name이나 since를 보내면 새 글만 줍니다.
-// 텔레그램 모음(대표 #11·#12): 공개 채널 미리보기에서 새 글의 본문과 원문 링크를 '텔레그램' 방에 옮깁니다.
+// 텔레그램 모음(대표 #11·#12): 공개 채널 미리보기에서 새 글의 본문과 원문 링크를 '뉴스' 방(옛 '텔레그램' 방)에 옮깁니다.
 const TG_NAME = '텔레그램', TG_BASE = process.env.TG_BASE || 'https://t.me/s/';
 const TG_CHANNELS = ['YeouidoStory2', 'blockmedia', 'mainnews', 'gaoshoukorea', 'realtime_stock_news', 'happyinvestrichproject', 'dealcatch_kr'];
 const decode = t => t.replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ' '; } }).replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
@@ -434,7 +434,8 @@ function parseChannel(html, channel) {
 }
 let tgBusy = false, tgWarned = false;
 async function importTelegram() {
-  const room = rooms.find(r => r.title === TG_NAME);
+  // 대표 #21: 방 이름이 '뉴스'로 바뀝니다. 이름이 또 바뀌어도 모음 글이 있는 방을 계속 씁니다.
+  const room = rooms.find(r => r.title === '뉴스' || r.title === TG_NAME) || rooms.find(r => r.log.some(m => m.name === TG_NAME));
   if (!room || tgBusy) return;
   tgBusy = true;
   try {
