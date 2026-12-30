@@ -4,7 +4,8 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f5f7;color:#1f2933;font:15px/1.5 'Gowun Dodum',system-ui,sans-serif;height:100vh;height:100dvh;display:grid;grid-template-columns:190px minmax(0,1fr) 340px;grid-template-rows:auto auto minmax(0,1fr)}
 [hidden]{display:none!important}
-body.guest{grid-template-columns:minmax(0,1fr)}body.guest #chat{grid-column:1}body.guest :is(#nav,#menu,#dim,#side,#add,#bell,#mapbtn,#me,#pic,#wake,#sv){display:none!important}#nick{flex:0 0 120px}
+#tabs{display:none}#mine{background:#fff7f6;border:1px solid #f0c8c4;border-radius:8px;padding:6px 10px}#mine h2{margin:0;color:#b42318}
+body.guest{grid-template-columns:minmax(0,1fr)}body.guest #chat{grid-column:1}body.guest :is(#tabs,#nav,#menu,#dim,#side,#add,#bell,#mapbtn,#me,#pic,#wake,#sv){display:none!important}#nick{flex:0 0 120px}
 button{font:inherit;background:#2457a6;color:#fff;border:1px solid #2457a6;border-radius:6px;padding:4px 14px;cursor:pointer;white-space:nowrap}
 select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px solid #c5ccd6;border-radius:6px;min-width:0;color:inherit}
 #top{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#fff;border-bottom:1px solid #dde1e7;min-width:0}#top h1{margin:0;font-size:16px}#top small{color:#6b7280}
@@ -20,12 +21,12 @@ select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px so
 #pick{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;padding:8px 0;background:#fff;border-top:1px solid #dde1e7}#pick button{flex:1;min-height:38px}#pick span{flex:2}
 button.sub{background:#fff;color:#2457a6}#board>button.sub{margin-top:6px;font-size:12px}#board input{width:20px;height:20px;margin:0 6px 0 0;vertical-align:middle}#keepbar{flex:0 0 auto;font-size:13px;align-self:center}
 #err{color:#b42318;padding:0 12px}
-#side{grid-column:3;grid-row:3;overflow-y:auto;min-height:0;background:#fff;border-left:1px solid #dde1e7;padding:8px 12px;font-size:13px}#side>summary{font-weight:bold;cursor:pointer}@media(min-width:761px){#side>summary{display:none}}
+#side{grid-column:3;grid-row:3;overflow-y:auto;min-height:0;background:#fff;border-left:1px solid #dde1e7;padding:8px 12px;font-size:13px}#side>summary{display:none}
 h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4ff;border-radius:8px;padding:6px 10px;cursor:pointer;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 #who>div{padding:5px 0;border-bottom:1px solid #eef0f3;cursor:pointer;overflow-wrap:anywhere}#who p{margin:0;color:#4b5563;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #who .s,.st{display:inline-block;margin-right:4px;padding:0 5px;border-radius:4px;background:#e5e7eb;font-size:11px}#who .work,.st.on{background:#2457a6;color:#fff}#who .ok{background:#b42318;color:#fff}#who .s.on{background:#1b5fc4;color:#fff}#who .s.off{background:#c0302a;color:#fff}#who small{color:#6b7280}.st.end{background:#1f7a46;color:#fff}.st.no{background:#b42318;color:#fff}
 #stages{display:flex;gap:3px;font-size:12px}#stages span{flex:1;text-align:center;border:1px solid #dde1e7;border-radius:4px}#stages span.on{background:#2457a6;color:#fff}
-#bw{margin-top:12px}#bw>summary{cursor:pointer;font-weight:bold}#board>div{padding:4px 0;border-bottom:1px solid #eef0f3}#board b{margin-right:4px}#board .w{color:#b42318}#board button{font-size:12px;padding:0 6px;margin-left:6px}#board summary{cursor:pointer;color:#6b7280}
+#bw{margin-top:12px}#bw>summary{cursor:pointer;font-weight:bold}:is(#board,#mine) div{padding:4px 0;border-bottom:1px solid #eef0f3}:is(#board,#mine) b{margin-right:4px}:is(#board,#mine) .w{color:#b42318}:is(#board,#mine) button{font-size:12px;padding:0 6px;margin-left:6px}#board summary{cursor:pointer;color:#6b7280}#mine input{width:20px;height:20px;margin:0 6px 0 0;vertical-align:middle}
 #map{position:fixed;right:12px;top:56px;width:240px;background:#0e0b09;border:1px solid #c5ccd6;border-radius:8px;overflow:hidden;box-shadow:0 6px 20px #0003;z-index:5;cursor:zoom-in}#map.big{width:min(960px,94vw);cursor:zoom-out}#mapx{position:absolute;right:4px;top:4px;padding:0 8px}canvas{display:block;width:100%;image-rendering:pixelated}
 #f{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-top:1px solid #dde1e7;background:#fff}textarea{flex:1 1 200px;height:58px;resize:none}
 #pw{flex:1 1 140px}#me{flex:0 0 auto}#wake{flex:1 0 100%;font-size:13px;background:#fff;color:#4b5563;border-color:#c5ccd6;white-space:normal}#wake[aria-pressed=true]{background:#1f7a46;color:#fff}
@@ -33,13 +34,14 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 #count{flex:1 0 100%;padding:10px 6px;background:#b42318;border-color:#b42318;white-space:normal}#meter{display:block;height:6px;margin-top:6px;background:#ffd9d4}
 #autobtn{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;line-height:1.2;padding:0 8px;border:1px solid #c5ccd6;border-radius:6px;cursor:pointer}#autobtn:has(input:checked){background:#1f7a46;color:#fff}
 #mic[aria-pressed=true]{background:#b42318;border-color:#b42318}
-@media(max-width:760px){body{display:flex;flex-direction:column}#chat{flex:1}#side{flex:none;max-height:45%;border-left:0;border-bottom:1px solid #dde1e7}#nav{position:fixed;top:0;bottom:0;left:0;width:min(270px,80vw);z-index:15;transform:translateX(-105%);visibility:hidden;transition:.15s}body.navopen #nav{transform:none;visibility:visible}body.navopen #dim{display:block;position:fixed;inset:0;z-index:14;background:#0006}#top h1{margin-right:auto}textarea{flex-basis:100%}#mic,#f>button:last-child{flex:1;min-height:38px}}
+@media(max-width:760px){body{display:flex;flex-direction:column}#chat{flex:1}#tabs{display:flex;background:#fff;border-bottom:1px solid #dde1e7}#tabs button{flex:1;min-height:40px;border:0;border-radius:0;border-bottom:3px solid transparent;background:#fff;color:#6b7280}#tabs button[aria-pressed=true]{color:#2457a6;border-bottom-color:#2457a6;font-weight:bold}#side{display:none;border-left:0}body.board #side{display:block;flex:1}body.board #chat{display:none}#nav{position:fixed;top:0;bottom:0;left:0;width:min(270px,80vw);z-index:15;transform:translateX(-105%);visibility:hidden;transition:.15s}body.navopen #nav{transform:none;visibility:visible}body.navopen #dim{display:block;position:fixed;inset:0;z-index:14;background:#0006}#top h1{margin-right:auto}textarea{flex-basis:100%}#mic,#f>button:last-child{flex:1;min-height:38px}}
 #shot{flex:1 0 100%;display:flex;gap:8px;align-items:center}#shot[hidden]{display:none}#shot img{max-height:96px;max-width:60%;border:1px solid #c5ccd6;border-radius:6px}#pic{flex:0 0 auto;min-width:44px;min-height:38px}.m img{display:block;max-width:min(320px,100%);max-height:240px;border:1px solid #c5ccd6;border-radius:6px;margin:4px 0;cursor:zoom-in}#zoom{position:fixed;inset:0;background:#000d;z-index:20;display:flex;align-items:center;justify-content:center;cursor:zoom-out}#zoom[hidden]{display:none}#zoom img{max-width:96vw;max-height:92vh}
 </style></head><body>
 <header id="top"><button type="button" id="menu" aria-expanded="false">☰ 회의실</button><h1>AI 회의실</h1><small id="sv"></small><button type="button" id="add">+ 새 회의실</button><button type="button" id="vis" hidden></button><button type="button" id="invite" hidden>🔗 초대 링크</button><button type="button" id="ren" hidden>✏️ 이름 변경</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button></header>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
+<div id="tabs" role="group" aria-label="보기 선택"><button type="button" id="tabchat" aria-pressed="true">대화</button><button type="button" id="tabboard" aria-pressed="false">현황</button></div>
 <nav id="nav" aria-label="회의실 목록"><h2>회의실</h2><div id="doors"></div></nav><div id="dim"></div>
-<details id="side" open><summary>요약 보기</summary><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div><div id="pick" hidden></div></details></details>
+<details id="side" open><summary>요약 보기</summary><section id="mine"></section><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div></details><div id="pick" hidden></div></details>
 <main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><input id="nick" maxlength="10" placeholder="내 이름" aria-label="내 이름" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><div id="shot" hidden><img id="shotimg" alt="보낼 사진"><button type="button" id="shotx">사진 빼기</button></div><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="pic" aria-label="사진 첨부">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
 <div id="zoom" hidden><img alt="첨부 사진 크게 보기"></div><div id="map" hidden><button type="button" id="mapx" aria-label="사무실 닫기">✕</button><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div>
 <script>
@@ -158,10 +160,12 @@ function avatar(x,a){const s=el('span','');s.className='av';s.setAttribute('aria
  if(!faces[a.id]){const c=off(22,19);c.getContext('2d').drawImage(sprite(a.id,0),0,0,22,19,0,0,22,19);faces[a.id]='url('+c.toDataURL()+')'}
  s.style.backgroundImage=faces[a.id];return s}
 const opened=new Set();
-function jump(id){const p=$('m'+id);if(!p)return;p.classList.add('open');p.scrollIntoView({block:'center',behavior:'smooth'});p.classList.add('hit');setTimeout(()=>p.classList.remove('hit'),2500)}
+function setTab(on){document.body.classList.toggle('board',on);$('tabboard').setAttribute('aria-pressed',on);$('tabchat').setAttribute('aria-pressed',!on);if(!on)$('log').scrollTop=$('log').scrollHeight}
+$('tabchat').onclick=()=>setTab(false);$('tabboard').onclick=()=>{setTab(true);$('side').scrollTop=0};
+function jump(id){setTab(false);const p=$('m'+id);if(!p)return;p.classList.add('open');p.scrollIntoView({block:'center',behavior:'smooth'});p.classList.add('hit');setTimeout(()=>p.classList.remove('hit'),2500)}
 // 근거 글 번호: 누르면 그 글로 이동 (다른 방이면 방부터 옮김)
 function src(key){const[r,n]=key.split('-'),id=parseInt(n,10),b=el('button','근거 '+(+r===cur?'':(titles[r]||'다른')+' 방 ')+'#'+id);b.type='button';b.onclick=async()=>{if(+r!==cur){go(+r);await load()}jump(id)};return b}
-let doneOpen=false,drawn='',locked=false;
+let doneOpen=false,todoOpen=false,drawn='',locked=false;
 function row(v,title,closed){const d=el('div','');if(v.kind==='승인'&&!closed)d.className='w';
  const p=v.text.split('|').map(x=>x.trim()),task=v.kind!=='결정'&&p.length>1;
  const body=!task?v.text:v.kind==='할일'?p[1]+' · 담당 '+(p[0]||'미정')+' · 기한 '+(p[2]||'없음'):p[1]+' · 승인자 '+(p[0]||'미정')+' · 기한 '+(p[2]||'없음');
@@ -186,21 +190,27 @@ function finish(){if(!$('pw').value.trim()&&locked){$('me').value='대표';$('pw
 function showBoard(board,room){lastBoard=[board,room];const open=board.items.filter(v=>v.kind!=='결정');
  [...picked].forEach(k=>{if(!open.some(v=>v.key===k))picked.delete(k)});
  const next=JSON.stringify([cur,board,[...picked],!!pending]);const rows=[];
- for(const[kind,title]of[['승인','승인 대기'],['할일','할 일']]){const list=open.filter(v=>v.kind===kind);
-  if(!list.length){rows.push(el('div',title+': 없음'));continue}
-  const all=el('button',title+' 전체 선택');all.type='button';all.className='sub';all.disabled=!!pending;all.onclick=()=>{const on=list.every(v=>picked.has(v.key));list.forEach(v=>on?picked.delete(v.key):picked.add(v.key));redraw()};rows.push(all);
-  for(const v of list){const d=row(v,title),c=document.createElement('input');c.type='checkbox';c.checked=picked.has(v.key);c.disabled=!!pending;c.setAttribute('aria-label',v.text+' 선택');c.onchange=()=>{c.checked?picked.add(v.key):picked.delete(v.key);redraw()};d.prepend(c);rows.push(d)}}
+ // 첫머리: 대표가 지금 할 일(승인, 대표 담당, 검증에서 막힌 것). AI 할 일은 접어 둡니다.
+ const forBoss=v=>v.kind==='승인'||/^\s*대표/.test(v.text),mine=open.filter(forBoss),ai=open.filter(v=>!forBoss(v));
+ const stuck=board.items.filter(v=>!mine.includes(v)&&(v.checks||[]).some(c=>c.result==='미통과'));
+ const pickRows=(list,label)=>{const all=el('button',label+' 전체 선택');all.type='button';all.className='sub';all.disabled=!!pending;all.onclick=()=>{const on=list.every(v=>picked.has(v.key));list.forEach(v=>on?picked.delete(v.key):picked.add(v.key));redraw()};
+  return[all,...list.map(v=>{const d=row(v,v.kind==='할일'?'할 일':'승인'),c=document.createElement('input');c.type='checkbox';c.checked=picked.has(v.key);c.disabled=!!pending;c.setAttribute('aria-label',v.text+' 선택');c.onchange=()=>{c.checked?picked.add(v.key):picked.delete(v.key);redraw()};d.prepend(c);return d})]};
+ const top=[el('h2','대표님이 지금 하실 일')];
+ if(mine.length)top.push(...pickRows(mine,'승인'));
+ if(stuck.length)top.push(...stuck.map(v=>row(v,'막힘')));
+ if(!mine.length&&!stuck.length)top.push(el('div','지금은 없어요.'));
+ if(ai.length){const f=el('details',''),h=el('summary','AI 할 일 '+ai.length+'건');f.open=todoOpen;f.ontoggle=()=>{todoOpen=f.open};f.append(h,...pickRows(ai,'AI 할 일'));rows.push(f)}else rows.push(el('div','AI 할 일: 없음'));
  // 결정은 완료를 누르지 않는 기록입니다. 최근 5건만 보이고 나머지는 펼쳐 봅니다.
  const id=v=>[+v.key.split('-')[0],parseFloat(v.key.split('-')[1])],made=[...board.items,...(board.done||[])].filter(v=>v.kind==='결정').sort((a,b)=>id(b)[0]-id(a)[0]||id(b)[1]-id(a)[1]);
  rows.push(el('h2','최근 결정'));rows.push(...(made.length?made.slice(0,5).map(v=>row(v,'결정')):[el('div','없음')]));
  if(made.length>5){const f=el('details',''),h=el('summary','지난 결정 '+(made.length-5)+'건');f.open=allOpen;f.ontoggle=()=>{allOpen=f.open};f.append(h,...made.slice(5).map(v=>row(v,'결정')));rows.push(f)}
  const done=(board.done||[]).filter(v=>v.kind!=='결정');
  if(done.length){const f=el('details',''),h=el('summary','완료 '+done.length+'건');f.open=doneOpen;f.ontoggle=()=>{doneOpen=f.open};f.append(h,...done.map(v=>row(v,v.kind==='할일'?'할 일':'승인',true)));rows.push(f)}
- const count=k=>open.filter(v=>v.kind===k).length;
- $('sum').textContent='현황판 · 승인 '+count('승인')+' · 할 일 '+count('할일');
+ $('sum').textContent='현황판 · AI 할 일 '+ai.length;
+ const need=mine.length+stuck.length;$('tabboard').textContent='현황'+(need?' ('+need+')':'');
  const x=board.rooms[room]||{};
  if(x.deadline){const d=el('div','');d.append(el('b','발언 마감 '+x.deadline.at),x.deadline.text+' · 미응답: '+(x.deadline.missing.join(', ')||'없음'));rows.push(d)}
- if(next!==drawn){const top=$('side').scrollTop;drawn=next;$('board').replaceChildren(...rows);$('side').scrollTop=top}
+ if(next!==drawn){const at=$('side').scrollTop;drawn=next;$('mine').replaceChildren(...top);$('board').replaceChildren(...rows);$('side').scrollTop=at}
  bar();
  $('stages').replaceChildren(...['제안','토의','결정','구현','검증','완료'].map(v=>{const s=el('span',v);if(x.stage===v)s.className='on';return s}))}
 // 글마다 누가 언제 읽었는지, 누가 아직인지 (글쓴이 본인은 뺍니다)
@@ -268,7 +278,7 @@ async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetc
  if(!document.hidden)timer=setTimeout(load,3000)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 // 모바일은 현황판을 접은 채 시작하고, 마지막 선택을 기억합니다.
-{let v=null;try{v=localStorage.getItem('board')}catch(e){}$('bw').open=v?v==='open':true;$('side').open=!matchMedia('(max-width:760px)').matches}
+{let v=null;try{v=localStorage.getItem('board')}catch(e){}$('bw').open=v?v==='open':true;$('side').open=true}
 const showMap=on=>{$('map').hidden=!on;$('map').classList.remove('big');$('mapbtn').setAttribute('aria-pressed',on)};
 $('mapbtn').onclick=()=>showMap($('map').hidden);$('mapx').onclick=e=>{e.stopPropagation();showMap(false)};$('map').onclick=()=>$('map').classList.toggle('big');
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('map').hidden)showMap(false)});
