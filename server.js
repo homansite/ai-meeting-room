@@ -103,6 +103,27 @@ const kst = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' })
 const part = (content, bold = false) => ({ type: 'text', text: { content }, annotations: { bold } });
 const chunks = t => (t.match(/[\s\S]{1,1900}/g) || []).map(x => part(x));
 const paragraph = rich_text => ({ object: 'block', type: 'paragraph', paragraph: { rich_text } });
+// 달력 일정은 노션 '일정' 페이지에 한 건당 한 줄(JSON)로 저장합니다. 손님에게는 보내지 않습니다.
+const CAL = '일정';
+let calPage, events = [];
+function parseEvent(v) {
+  const date = String(v?.date || ''), time = String(v?.time || ''), title = String(v?.title || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const day = new Date(date + 'T00:00:00Z');
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || isNaN(day) || day.toISOString().slice(0, 10) !== date || !/^(([01]\d|2[0-3]):[0-5]\d)?$/.test(time) || !title) return null;
+  return { date, time, title };
+}
+// 저장에 성공해야 화면에 올립니다.
+async function addEvent(event) {
+  if (events.length >= 1000) return false;
+  let ok = !(TOKEN && ROOT);
+  await store(async () => {
+    calPage ||= (await notion('POST', 'pages', { parent: { page_id: ROOT }, properties: { title: { title: [{ text: { content: CAL } }] } } })).id;
+    await notion('PATCH', `blocks/${calPage}/children`, { children: [paragraph(chunks(JSON.stringify(event)))] });
+    ok = true;
+  });
+  if (ok) events.push(event);
+  return ok;
+}
 // 노션에는 방마다 "[회의실 번호] 제목" 하위 페이지 하나를 씁니다.
 async function ensurePage(room) {
   if (room.page) return room.page;
@@ -138,6 +159,10 @@ async function restore() {
       readPage = p.id;
       const b = (await children(p.id)).find(b => text(b).length);
       if (b) { readBlock = b.id; try { const v = JSON.parse(plain(text(b))); reads = v.reads || {}; readTimes = v.readTimes || {}; usage = v.usage || {}; lastId = Math.max(lastId, v.lastId || 1); } catch {} }
+    }
+    if (p.type === 'child_page' && p.child_page.title === CAL) {
+      calPage = p.id;
+      events = (await children(p.id)).map(b => { try { return parseEvent(JSON.parse(plain(text(b)))); } catch { return null; } }).filter(Boolean);
     }
     if (p.type === 'child_page' && p.child_page.title === OPEN) {
       openPage = p.id;
@@ -541,7 +566,16 @@ const server = http.createServer((req, res) => {
       // 화면을 보고 있는 대표의 읽음 표시
       if (q.get('seen') === '1') { markRead(r, '대표', r.log.length); bossAt = kst(); }
       const today = Object.fromEntries(Object.entries(usage).filter(([, u]) => u.day === kst().slice(0, 10)));
-      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), saving, bossCheck: !!BOSS }));
+      return send(200, JSON.stringify({ reads: reads[r.id] || {}, readTimes: readTimes[r.id] || {}, usage: today, budget: BUDGET, room: r.id, rooms: roomList().map((x, i) => ({ ...x, unread: rooms[i].log.filter(m => m.id > (reads[x.id]?.['대표'] || 0) && !m.name.startsWith('대표')).length })), messages: r.log, status: liveStatus(), active: lastActive(), now: kst(), board: board(), events, saving, bossCheck: !!BOSS }));
+    }
+    if (path === `/${KEY}/events` && req.method === 'POST') {
+      let key = '', j;
+      try { key = decodeURIComponent(req.headers['x-boss-key'] || '').trim(); } catch {}
+      // 일정 추가는 비밀번호로 확인된 대표만 합니다.
+      if (!isBoss(key)) return send(403, '{}');
+      try { j = parseEvent(JSON.parse(body)); } catch {}
+      if (!j) return send(400, '{}');
+      return await addEvent(j) ? send(200, '{}') : send(500, '{}');
     }
     if (path === `/${KEY}/photo`) {
       if (req.method !== 'POST') {

@@ -4,7 +4,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f5f7;color:#1f2933;font:15px/1.5 'Gowun Dodum',system-ui,sans-serif;height:100vh;height:100dvh;display:grid;grid-template-columns:190px minmax(0,1fr) 340px;grid-template-rows:auto auto minmax(0,1fr)}
 [hidden]{display:none!important}
-#tabs{display:none}#mine{background:#fff7f6;border:1px solid #f0c8c4;border-radius:8px;padding:6px 10px}#mine h2{margin:0;color:#b42318}
+#tabs{display:none}#cal{margin-top:8px;border:1px solid #dde1e7;border-radius:8px;padding:6px}#calhead{display:flex;align-items:center;justify-content:space-between}#calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;text-align:center}#cal button{font-size:12px;padding:2px 0;background:#fff;color:#1f2933;border-color:transparent}#calhead button{padding:2px 10px}#calgrid button{min-height:30px;line-height:1.1;position:relative}#calgrid button.today{border-color:#2457a6}#calgrid button[aria-pressed=true]{background:#2457a6;color:#fff}#calgrid button.has::after{content:'';position:absolute;left:calc(50% - 2px);bottom:2px;width:4px;height:4px;border-radius:50%;background:#d92d20}#calday{margin-top:6px;border-top:1px solid #eef0f3;padding-top:4px}#calform{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}#caltitle{flex:1 1 100%}#caltime{flex:1}#calpw{flex:1 1 100%}#calform button{flex:1 1 100%;min-height:34px;background:#2457a6;color:#fff}#mine{background:#fff7f6;border:1px solid #f0c8c4;border-radius:8px;padding:6px 10px}#mine h2{margin:0;color:#b42318}
 body.guest{grid-template-columns:minmax(0,1fr)}body.guest #chat{grid-column:1}body.guest :is(#tabs,#nav,#menu,#dim,#side,#add,#bell,#mapbtn,#me,#pic,#wake,#sv){display:none!important}#nick{flex:0 0 120px}
 button{font:inherit;background:#2457a6;color:#fff;border:1px solid #2457a6;border-radius:6px;padding:4px 14px;cursor:pointer;white-space:nowrap}
 select,input,textarea{font:inherit;padding:5px 8px;background:#fff;border:1px solid #c5ccd6;border-radius:6px;min-width:0;color:inherit}
@@ -41,7 +41,7 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
 <div id="tabs" role="group" aria-label="보기 선택"><button type="button" id="tabchat" aria-pressed="true">대화</button><button type="button" id="tabboard" aria-pressed="false">현황</button></div>
 <nav id="nav" aria-label="회의실 목록"><h2>회의실</h2><div id="doors"></div></nav><div id="dim"></div>
-<details id="side" open><summary>요약 보기</summary><section id="mine"></section><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div></details><div id="pick" hidden></div></details>
+<details id="side" open><summary>요약 보기</summary><section id="mine"></section><section id="cal" aria-label="달력"><div id="calhead"><button type="button" id="calprev" aria-label="이전 달">‹</button><b id="calmonth"></b><button type="button" id="calnext" aria-label="다음 달">›</button></div><div id="calgrid"></div><div id="calday" hidden><b id="calsel"></b><div id="callist"></div><form id="calform"><input id="caltitle" maxlength="100" placeholder="일정이나 메모" aria-label="일정이나 메모" required><input id="caltime" type="time" aria-label="시간(선택)"><input id="calpw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><button>일정 추가</button></form><div id="calmsg" role="status"></div></div></section><div id="stages"></div><h2>대표 최근 지시</h2><div id="ask"></div><h2>참여자 최근 발언</h2><div id="who"></div><details id="bw" open><summary id="sum">현황판</summary><div id="board"></div></details><div id="pick" hidden></div></details>
 <main id="chat"><div id="topic"></div><div id="log"></div><div id="err"></div><form id="f"><input id="pw" type="password" placeholder="대표 비밀번호" aria-label="대표 비밀번호" autocomplete="current-password" hidden><label id="keepbar" hidden><input type="checkbox" id="keep"> 이 기기에 비밀번호 기억</label><input id="nick" maxlength="10" placeholder="내 이름" aria-label="내 이름" hidden><select id="me" aria-label="작성자"><option>대표</option><option>호맨뮤즈</option><option>호맨클로드</option><option>호맨피클</option></select><button type="button" id="wake" aria-pressed="false" hidden>📣 부르면 듣기 꺼짐</button><div id="autobar" hidden><span>말을 멈추거나 "전송해"라고 하면 전송</span><select id="gap" aria-label="침묵 시간"><option value="1">1초 침묵</option><option value="2" selected>2초 침묵</option><option value="3">3초 침묵</option></select></div><button type="button" id="count" hidden><span id="left" aria-live="polite"></span><i id="meter"></i></button><div id="shot" hidden><img id="shotimg" alt="보낼 사진"><button type="button" id="shotx">사진 빼기</button></div><textarea id="t" placeholder="할 말 (Enter 보내기, Shift+Enter 줄바꿈)" aria-label="할 말" enterkeyhint="send"></textarea><label id="autobtn" hidden><input type="checkbox" id="auto">자동<br>전송</label><button type="button" id="pic" aria-label="사진 첨부">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="음성으로 입력" aria-pressed="false" hidden>🎤</button><button>보내기</button></form></main>
 <div id="zoom" hidden><img alt="첨부 사진 크게 보기"></div><div id="map" hidden><button type="button" id="mapx" aria-label="사무실 닫기">✕</button><canvas id="c" width="960" height="720" role="img" aria-label="도트 사무실에서 일하는 참여자들"></canvas></div>
 <script>
@@ -181,7 +181,7 @@ function bar(){const b=$('pick');b.hidden=!picked.size&&!pending;if(b.hidden)ret
  const x=el('button',pending?'취소':'선택 해제');x.type='button';x.className='sub';x.onclick=()=>{if(pending){clearTimeout(pending.timer);clearInterval(pending.tick);pending=null}else picked.clear();redraw()};
  if(pending){b.replaceChildren(el('span',pending.keys.length+'건 · '+Math.max(1,Math.ceil((pending.end-Date.now())/1000))+'초 뒤 완료'),x);return}
  const ok=el('button','선택 완료 ('+picked.size+')');ok.type='button';ok.onclick=finish;b.replaceChildren(ok,x)}
-function finish(){if(!$('pw').value.trim()&&locked){$('me').value='대표';$('pw').hidden=$('keepbar').hidden=false;$('pw').focus();hold=Date.now()+8000;$('err').textContent='완료하려면 대표 비밀번호를 넣어 주세요.';return}
+function finish(){if(!$('pw').value.trim()&&locked){$('me').value='대표';$('pw').hidden=$('keepbar').hidden=false;setTab(false);$('pw').focus();hold=Date.now()+8000;$('err').textContent='완료하려면 대표 비밀번호를 넣어 주세요.';return}
  const keys=[...picked],head=bossHead();
  pending={keys,end:Date.now()+5000,tick:setInterval(bar,500),timer:setTimeout(async()=>{clearInterval(pending.tick);
   try{const r=await fetch(base+'/messages?room='+keys[0].split('-')[0]+'&name='+encodeURIComponent('대표'),{method:'POST',headers:head,body:keys.map(k=>'#완료 '+k).join('\n')});if(!r.ok)throw r.status;keys.forEach(k=>picked.delete(k))}
@@ -221,6 +221,29 @@ function showReads(m,reads,times){const box=$('log'),end=box.scrollHeight-box.sc
   const s=x.at<TRACK_SINCE?'읽음 기록 없음':[yes.length?'읽음: '+yes.join(' · '):'',no.length?'안 읽음: '+no.join('·'):''].filter(Boolean).join(' | ');
   let d=p.querySelector('.rd');if(!d){d=document.createElement('div');d.className='rd';p.append(d)}if(d.textContent!==s)d.textContent=s});
  if(end)box.scrollTop=box.scrollHeight}
+// 달력: 일정이 있는 날은 점, 날짜를 누르면 그날 목록과 추가 칸이 열립니다.
+let events=[],calAt=null,calSel='',calDrawn='';
+const pad=n=>String(n).padStart(2,'0'),ymd=(y,m,d)=>y+'-'+pad(m+1)+'-'+pad(d);
+function showCal(){const t=new Date(),today=ymd(t.getFullYear(),t.getMonth(),t.getDate());calAt||=[t.getFullYear(),t.getMonth()];const[y,m]=calAt;
+ const next=JSON.stringify([y,m,calSel,today,events]);if(next===calDrawn)return;calDrawn=next;
+ $('calmonth').textContent=y+'년 '+(m+1)+'월';
+ const cells=[...'일월화수목금토'].map(v=>el('span',v));
+ for(let i=new Date(y,m,1).getDay();i>0;i--)cells.push(el('span',''));
+ for(let d=1;d<=new Date(y,m+1,0).getDate();d++){const k=ymd(y,m,d),b=el('button',String(d)),n=events.filter(v=>v.date===k).length;b.type='button';b.className=(n?'has ':'')+(k===today?'today':'');b.setAttribute('aria-pressed',k===calSel);b.setAttribute('aria-label',k+(n?' 일정 '+n+'건':''));b.onclick=()=>{calSel=calSel===k?'':k;$('calmsg').textContent='';showCal()};cells.push(b)}
+ $('calgrid').replaceChildren(...cells);
+ $('calday').hidden=!calSel;$('calpw').hidden=!!$('pw').value.trim();
+ if(!calSel)return;
+ const list=events.filter(v=>v.date===calSel).sort((a,b)=>a.time.localeCompare(b.time));$('calsel').textContent=calSel;
+ $('callist').replaceChildren(...(list.length?list.map(v=>el('div',(v.time?v.time+' ':'')+v.title)):[el('div','일정 없음')]))}
+const turnMonth=n=>{const d=new Date(calAt[0],calAt[1]+n,1);calAt=[d.getFullYear(),d.getMonth()];calSel='';showCal()};
+$('calprev').onclick=()=>turnMonth(-1);$('calnext').onclick=()=>turnMonth(1);
+$('calform').onsubmit=async e=>{e.preventDefault();const key=$('pw').value.trim()||$('calpw').value.trim(),v={date:calSel,time:$('caltime').value,title:$('caltitle').value.trim()};
+ if(!v.title)return;if(!key){$('calpw').hidden=false;$('calpw').focus();$('calmsg').textContent='대표 비밀번호를 넣어 주세요.';return}
+ const b=e.submitter;if(b)b.disabled=true;
+ try{const r=await fetch(base+'/events',{method:'POST',headers:{'x-boss-key':encodeURIComponent(key)},body:JSON.stringify(v)});if(!r.ok)throw r.status;
+  if(!$('pw').value.trim())$('pw').value=key;$('calpw').value='';$('caltitle').value=$('caltime').value='';$('calmsg').textContent='추가했어요.';events=[...events,v];showCal();load()}
+ catch(x){$('calmsg').textContent=x===403?'대표 비밀번호를 확인해 주세요.':'저장하지 못했어요. 다시 눌러주세요.'}
+ if(b)b.disabled=false};
 function showNav(on){document.body.classList.toggle('navopen',on);if(matchMedia('(max-width:760px)').matches)$('menu').setAttribute('aria-expanded',on)}
 // PC에서는 왼쪽 목록을 접고 펼치며 이 기기에 기억합니다. 휴대폰에서는 서랍을 엽니다.
 const narrow=matchMedia('(max-width:760px)');
@@ -245,7 +268,7 @@ const ordered=rooms=>{let o=[];try{o=JSON.parse(localStorage.getItem('roomOrder'
  box.addEventListener('contextmenu',e=>e.preventDefault())}
 let seen=null,sig='',list='',timer,turn=0,cur=Number((location.hash.match(/room=(\d+)/)||[])[1])||1;
 function go(id){disarm();dropShot();cancelAuto();cur=id;seen=null;sig='';opened.clear();history.replaceState(null,'','#room='+id);A.forEach(a=>{a.until=0});$('log').replaceChildren();load()}
-async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+(!GUEST&&$('me').value==='대표'&&!document.hidden?'&seen=1':''));if(GUEST&&r.status===404){if(my!==turn)return;$('log').replaceChildren();$('doors').replaceChildren();$('topic').textContent='';$('f').hidden=true;$('err').textContent='이 초대 링크는 더 이상 쓸 수 없어요.';return}if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now}=await r.json();if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
+async function load(){clearTimeout(timer);const my=++turn;try{const r=await fetch(base+'/state?room='+cur+(!GUEST&&$('me').value==='대표'&&!document.hidden?'&seen=1':''));if(GUEST&&r.status===404){if(my!==turn)return;$('log').replaceChildren();$('doors').replaceChildren();$('topic').textContent='';$('f').hidden=true;$('err').textContent='이 초대 링크는 더 이상 쓸 수 없어요.';return}if(!r.ok)throw 0;const{room,rooms,messages:m,status,saving,board,bossCheck,reads,readTimes,usage,budget,active={},now,events:days=[]}=await r.json();if(!GUEST){events=days;showCal()}if(!document.hidden&&navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});locked=bossCheck;
  $('pw').hidden=!bossCheck||$('me').value!=='대표';$('keepbar').hidden=$('pw').hidden;if(my!==turn)return;
  $('ren').hidden=!bossCheck||$('me').value!=='대표';
  isOpen=!!(rooms.find(x=>x.id===room)||{}).open;$('vis').hidden=$('invite').hidden=$('ren').hidden;$('vis').textContent=isOpen?'🌐 공개 중':'🔒 비공개';$('del').hidden=!bossCheck||$('me').value!=='대표'||room===1;count1=m.length;
