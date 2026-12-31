@@ -583,6 +583,8 @@ async function add(room, name, body, verified = false, guest = false) {
   if (BOSS && !verified && who.includes('대표')) who = '대표(미확인)';
   const item = { id: room.log.length + 1, at: kst(), name: who, text: String(body).slice(0, 4000), ...(verified && { verified: true }) };
   room.log.push(item);
+  // 설계방 #328: 앞 글을 다 읽은 AI는 자기 글까지 읽음 처리합니다. 안 읽은 남의 글이 있으면 그대로 둬야 새 글 읽기에서 빠지지 않습니다.
+  if (AIS.includes(who) && room.log.slice(reads[room.id]?.[who] || 0, -1).every(m => m.name === who)) markRead(room, who, item.id);
   // 대표 본인 글은 알리지 않습니다.
   if (!who.includes('대표') && who !== TG_NAME) notify({ badge: rooms.reduce((n, r) => n + (reads[r.id]?.['대표'] ? r.log.slice(reads[r.id]['대표']).filter(m => !m.quiet).length : 0), 0), title: `${who} · ${room.title}`, body: hidePhotos(item.text).replace(/\s+/g, ' ').slice(0, 120), room: room.id });
   // 대표 #75·#92(채팅 승인): 뉴스방은 사람·AI 글만 노션에 저장합니다. 텔레그램 모음은 재시작하면 사라집니다.
