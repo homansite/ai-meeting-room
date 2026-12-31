@@ -40,6 +40,8 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 #grip{flex-basis:100%;height:18px;min-height:0;margin:-6px 0 -2px;padding:0;border:0;background:none;color:#9aa3af;font-size:13px;line-height:18px;cursor:ns-resize;touch-action:none}
 .colgrip{position:fixed;bottom:0;width:10px;z-index:4;cursor:col-resize;touch-action:none}.colgrip:hover,.colgrip.on{background:#2457a633}
 .hdl{height:16px;line-height:16px;text-align:center;color:#9aa3af;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.box.drag{opacity:.6;outline:2px dashed #2457a6}.box:has(>#mine:empty)>.hdl,.box:has(>#stages:empty)>.hdl{display:none}
+#top button.drag{opacity:.4;outline:2px dashed #2457a6}#top button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#ghost{position:fixed;z-index:30;pointer-events:none;background:#fff;color:#1f2933;border:1px solid #2457a6;border-radius:6px;padding:4px 10px;font-size:13px;opacity:.85;box-shadow:0 4px 12px #0004;white-space:nowrap;max-width:60vw;overflow:hidden}
 #map{touch-action:none}#map.big{left:auto!important;right:12px!important;top:56px!important}@media(max-width:760px){.colgrip{display:none}}body.guest :is(.colgrip,#layoutreset){display:none!important}
 </style></head><body>
 <header id="top"><button type="button" id="menu" aria-expanded="false">☰ 회의실</button><h1>AI 회의실</h1><small id="sv"></small><button type="button" id="add">+ 새 회의실</button><button type="button" id="vis" hidden></button><button type="button" id="invite" hidden>🔗 초대 링크</button><button type="button" id="ren" hidden>✏️ 이름 변경</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="backup" hidden>💾 전체 백업 받기</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button><button type="button" id="layoutreset">↺ 화면 원래대로</button></header>
@@ -603,6 +605,25 @@ try{const p=JSON.parse(get('mapAt'));if(p)at(p[0],p[1])}catch(e){}
 let m0,moved=false;pull(map,()=>{const r=map.getBoundingClientRect();m0=[r.left,r.top];moved=false},(dx,dy)=>{if(Math.abs(dx)+Math.abs(dy)>5)moved=true;if(moved)at(m0[0]+dx,m0[1]+dy)},()=>{if(moved)put('mapAt',JSON.stringify([parseInt(map.style.left),parseInt(map.style.top)]))});
 map.addEventListener('click',e=>{if(moved){e.stopImmediatePropagation();moved=false}},true);
 
-q('layoutreset').onclick=()=>{for(const k of['inputHeight','navWidth','sideWidth','sideOrder','mapAt','roomOrder'])try{localStorage.removeItem(k)}catch(e){}location.reload()};}
+// 대표 설계방 #313: 북마크처럼 끌면 이름표가 따라옵니다.
+const names={mine:'대표 할 일',cal:'달력',stages:'진행 단계',ask:'대표 최근 지시',who:'참여자 발언',bw:'현황판'};let ghost=null;
+addEventListener('pointermove',e=>{const d=document.querySelector('#doors .drag,#side .box.drag,#top .drag');if(!d)return;if(!ghost){ghost=document.createElement('div');ghost.id='ghost';ghost.textContent=d.dataset.id in names&&d.classList.contains('box')?names[d.dataset.id]:d.textContent;document.body.append(ghost)}
+ ghost.style.left=e.clientX+10+'px';ghost.style.top=e.clientY+8+'px'});
+const drop=()=>{ghost?.remove();ghost=null};addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+
+// 위쪽 버튼 순서: 마우스는 바로, 손가락은 잠깐 누른 뒤 끕니다.
+const top=q('top'),movable=()=>[...top.querySelectorAll(':scope>button:not(#menu)')],saveTop=()=>put('topOrder',JSON.stringify(movable().map(b=>b.id)));
+try{const saved=JSON.parse(get('topOrder'));if(Array.isArray(saved)){for(const id of saved){const b=movable().find(x=>x.id===id);if(b)top.append(b)}for(const b of movable())if(!saved.includes(b.id))top.append(b)}}catch(e){}
+let tp=null,th=0,topClick=0;const begin=()=>{if(tp)tp.b.classList.add('drag')};
+top.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b||b.id==='menu'||e.button>0)return;tp={b,id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType!=='mouse'};if(tp.touch)th=setTimeout(begin,350)});
+addEventListener('pointermove',e=>{if(!tp||e.pointerId!==tp.id)return;const b=tp.b;if(!b.classList.contains('drag')){if(Math.hypot(e.clientX-tp.x,e.clientY-tp.y)<8)return;if(tp.touch){clearTimeout(th);tp=null;return}begin()}
+ const o=movable().find(x=>{const r=x.getBoundingClientRect();return x!==b&&r.width&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom});
+ if(o){const r=o.getBoundingClientRect();o[e.clientX<r.left+r.width/2?'before':'after'](b)}});
+const finish=()=>{clearTimeout(th);const b=tp?.b;tp=null;if(!b?.classList.contains('drag'))return;b.classList.remove('drag');topClick=Date.now()+400;saveTop()};
+addEventListener('pointerup',finish);addEventListener('pointercancel',finish);
+top.addEventListener('click',e=>{if(Date.now()<topClick){e.stopImmediatePropagation();e.preventDefault()}},true);
+top.addEventListener('touchmove',e=>{if(top.querySelector('.drag'))e.preventDefault()},{passive:false});
+
+q('layoutreset').onclick=()=>{for(const k of['topOrder','inputHeight','navWidth','sideWidth','sideOrder','mapAt','roomOrder'])try{localStorage.removeItem(k)}catch(e){}location.reload()};}
 </script>
 </body></html>
