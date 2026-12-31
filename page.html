@@ -42,9 +42,14 @@ h2{font-size:13px;margin:12px 0 4px;color:#6b7280}#ask{white-space:pre-wrap;over
 .hdl{height:16px;line-height:16px;text-align:center;color:#9aa3af;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.box.drag{opacity:.6;outline:2px dashed #2457a6}.box:has(>#mine:empty)>.hdl,.box:has(>#stages:empty)>.hdl{display:none}
 #top button.drag{opacity:.4;outline:2px dashed #2457a6}#top button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #ghost{position:fixed;z-index:30;pointer-events:none;background:#fff;color:#1f2933;border:1px solid #2457a6;border-radius:6px;padding:4px 10px;font-size:13px;opacity:.85;box-shadow:0 4px 12px #0004;white-space:nowrap;max-width:60vw;overflow:hidden}
-#map{touch-action:none}#map.big{left:auto!important;right:12px!important;top:56px!important}@media(max-width:760px){.colgrip{display:none}}body.guest :is(.colgrip,#layoutreset){display:none!important}
+#map{touch-action:none}.wint{display:none}
+@media(max-width:760px){#freebtn{display:none}}body.guest #freebtn{display:none!important}
+@media(min-width:761px){body.free .win{position:fixed!important;resize:both;overflow:auto;background-color:#fff;border:1px solid #9aa3af;border-radius:8px;box-shadow:0 6px 20px #0003;min-width:200px;min-height:120px;margin:0;box-sizing:border-box}
+body.free main#chat.win{overflow:hidden;background-color:#f4f5f7}body.free .colgrip{display:none}
+body.free .win>.wint{display:block;flex:none;position:sticky;top:0;z-index:2;background:#2457a6;color:#fff;font-size:12px;line-height:24px;padding:0 8px;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+body.free #side.win{padding-top:0}body.free .box[data-id=cal]>.hdl{display:none}body.free .box[data-id=cal]{font-size:13px;padding:0 8px 8px}body.free .box[data-id=cal]>.wint{margin:0 -8px}}#map.big{left:auto!important;right:12px!important;top:56px!important}@media(max-width:760px){.colgrip{display:none}}body.guest :is(.colgrip,#layoutreset){display:none!important}
 </style></head><body>
-<header id="top"><button type="button" id="menu" aria-expanded="false">☰ 회의실</button><h1>AI 회의실</h1><small id="sv"></small><button type="button" id="add">+ 새 회의실</button><button type="button" id="vis" hidden></button><button type="button" id="invite" hidden>🔗 초대 링크</button><button type="button" id="ren" hidden>✏️ 이름 변경</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="backup" hidden>💾 전체 백업 받기</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button><button type="button" id="layoutreset">↺ 화면 원래대로</button></header>
+<header id="top"><button type="button" id="menu" aria-expanded="false">☰ 회의실</button><h1>AI 회의실</h1><small id="sv"></small><button type="button" id="add">+ 새 회의실</button><button type="button" id="vis" hidden></button><button type="button" id="invite" hidden>🔗 초대 링크</button><button type="button" id="ren" hidden>✏️ 이름 변경</button><button type="button" id="del" hidden>🗑 이 방 삭제</button><button type="button" id="backup" hidden>💾 전체 백업 받기</button><button type="button" id="bell" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="mapbtn" aria-pressed="false">사무실 보기</button><button type="button" id="freebtn" aria-pressed="false">🧩 자유 배치</button><button type="button" id="layoutreset">↺ 화면 원래대로</button></header>
 <form id="new" hidden><input id="nt" maxlength="40" placeholder="회의실 제목" required><input id="np" maxlength="500" placeholder="회의 주제"><button>만들기</button></form>
 <div id="tabs" role="group" aria-label="보기 선택"><button type="button" id="tabchat" aria-pressed="true">대화</button><button type="button" id="tabboard" aria-pressed="false">현황</button></div>
 <nav id="nav" aria-label="회의실 목록"><h2>회의실</h2><div id="doors"></div></nav><div id="dim"></div>
@@ -624,6 +629,26 @@ addEventListener('pointerup',finish);addEventListener('pointercancel',finish);
 top.addEventListener('click',e=>{if(Date.now()<topClick){e.stopImmediatePropagation();e.preventDefault()}},true);
 top.addEventListener('touchmove',e=>{if(top.querySelector('.drag'))e.preventDefault()},{passive:false});
 
-q('layoutreset').onclick=()=>{for(const k of['topOrder','inputHeight','navWidth','sideWidth','sideOrder','mapAt','roomOrder'])try{localStorage.removeItem(k)}catch(e){}location.reload()};}
+// 대표 설계방 #319·#320: 자유 배치. 회의실 목록·채팅창·현황·캘린더를 창처럼 옮기고 크기를 바꿉니다(컴퓨터 화면).
+const wins=[['nav','회의실 목록',q('nav')],['chat','채팅창',q('chat')],['side','현황',side],['cal','캘린더',boxes[1]]];
+let layout={};try{layout=JSON.parse(get('freeLayout'))||{}}catch(e){}
+let front=2;const wide=matchMedia('(min-width:761px)'),saveWins=()=>put('freeLayout',JSON.stringify(layout));
+const fit=(el,p)=>{const w=clamp(p[2],200,innerWidth),h=clamp(p[3],120,innerHeight);Object.assign(el.style,{left:clamp(p[0],0,innerWidth-80)+'px',top:clamp(p[1],0,innerHeight-h)+'px',width:w+'px',height:h+'px'})};
+const rectOf=el=>{const r=el.getBoundingClientRect();return[r.left,r.top,r.width,r.height].map(Math.round)};
+for(const[id,label,el]of wins){el.classList.add('win');const bar=document.createElement('div');bar.className='wint';bar.textContent='✥ '+label;id==='side'?el.querySelector('summary').after(bar):el.prepend(bar);
+ el.addEventListener('pointerdown',()=>{if(isFree()){el.style.zIndex=id==='cal'?++front+1000:++front}},true);
+ let w0;pull(bar,()=>w0=rectOf(el),(dx,dy)=>fit(el,[w0[0]+dx,w0[1]+dy,w0[2],w0[3]]),()=>{layout[id]=rectOf(el);saveWins()});
+ new ResizeObserver(()=>{if(!isFree()||!el.style.width||!el.offsetWidth)return;layout[id]=rectOf(el);saveWins()}).observe(el)}
+const isFree=()=>document.body.classList.contains('free'),calMark=document.createComment('cal');
+function setFree(on){on=on&&wide.matches&&!document.body.classList.contains('guest');
+ if(on&&!isFree()){const h=innerHeight,w=innerWidth,y=Math.round(q('nav').getBoundingClientRect().top),first={nav:rectOf(q('nav')),chat:rectOf(q('chat')),side:rectOf(side),cal:[w-360,h-360,340,340]};
+  if(first.nav[2]<200)first.nav=[0,y,200,h-y];for(const k of['nav','chat','side'])first[k][3]-=80;document.body.classList.add('free');boxes[1].before(calMark);document.body.append(boxes[1]);for(const[id,,el]of wins){fit(el,layout[id]||first[id]);el.style.zIndex=id==='cal'?1000:2}}
+ else if(!on&&isFree()){document.body.classList.remove('free');calMark.replaceWith(boxes[1]);for(const[,,el]of wins)for(const k of['left','top','width','height','zIndex'])el.style[k]=''}
+ q('freebtn').setAttribute('aria-pressed',isFree());place()}
+q('freebtn').onclick=()=>{const on=!isFree();setFree(on);put('freeOn',on?'1':'0')};
+addEventListener('resize',()=>{if(!wide.matches)setFree(false);else if(get('freeOn')==='1'){if(!isFree())setFree(true);else for(const[id,,el]of wins)if(layout[id])fit(el,layout[id])}});
+if(get('freeOn')==='1')setFree(true);
+
+q('layoutreset').onclick=()=>{for(const k of['freeLayout','freeOn','topOrder','inputHeight','navWidth','sideWidth','sideOrder','mapAt','roomOrder'])try{localStorage.removeItem(k)}catch(e){}location.reload()};}
 </script>
 </body></html>
